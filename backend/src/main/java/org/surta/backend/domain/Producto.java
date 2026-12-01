@@ -56,5 +56,5 @@ public class Producto {
     private boolean activo = true;
 
     @Version
-    private long version;
+    private Long version;
 }

@@ -37,5 +37,5 @@ public class Cliente {
     private Instant creadoEn = Instant.now();
 
     @Version
-    private long version;
+    private Long version;
 }
