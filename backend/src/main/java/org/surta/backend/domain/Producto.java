@@ -1,0 +1,60 @@
+package org.surta.backend.domain;
+
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+/**
+ * Producto de la tienda. El stock NO vive aquí: se calcula sumando los
+ * movimientos de inventario. El proveedor se guarda solo como id (módulo inventario).
+ */
+@Entity
+@Table(name = "producto")
+@Getter
+@Setter
+@NoArgsConstructor
+public class Producto {
+
+    @Id
+    private UUID id;
+
+    @Column(nullable = false)
+    private String nombre;
+
+    /** Palabras con las que el barrio lo llama, p. ej. "pola, cerveza". */
+    private String alias;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "categoria_id")
+    private Categoria categoria;
+
+    @Column(name = "proveedor_id")
+    private UUID proveedorId;
+
+    /** COP sin decimales. */
+    @Column(name = "precio_venta", nullable = false)
+    private long precioVenta;
+
+    @Column(nullable = false)
+    private long costo;
+
+    @Column(name = "stock_minimo", nullable = false, precision = 12, scale = 3)
+    private BigDecimal stockMinimo = BigDecimal.ZERO;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private UnidadMedida unidad = UnidadMedida.UND;
+
+    @Column(nullable = false)
+    private boolean favorito;
+
+    @Column(nullable = false)
+    private boolean activo = true;
+
+    @Version
+    private long version;
+}
