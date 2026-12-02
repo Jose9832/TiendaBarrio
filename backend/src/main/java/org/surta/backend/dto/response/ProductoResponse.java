@@ -14,6 +14,8 @@ public record ProductoResponse(
         long precioVenta,
         UnidadMedida unidad,
         boolean favorito,
+        /** true para «Varios»: la caja debe pedir el precio (y opcionalmente una descripción) al vender. */
+        boolean precioLibre,
         BigDecimal stock,
         boolean seEstaAcabando
 ) {}

@@ -6,10 +6,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.surta.backend.domain.*;
 import org.surta.backend.dto.request.AbrirCajaRequest;
 import org.surta.backend.dto.request.AnularVentaRequest;
+import org.surta.backend.dto.request.ProductoRequest;
 import org.surta.backend.dto.request.VentaRequest;
 import org.surta.backend.dto.response.VentaResponse;
 import org.surta.backend.exception.RecursoNoEncontradoException;
 import org.surta.backend.exception.ReglaNegocioException;
+import org.surta.backend.repository.MovimientoInventarioRepository;
 import org.surta.backend.repository.ProductoRepository;
 import org.surta.backend.repository.VentaRepository;
 import org.surta.backend.support.IntegrationTest;
@@ -47,7 +49,7 @@ class VentaServiceTest extends IntegrationTest {
     }
 
     private VentaRequest venta(UUID id, String cantidad, VentaRequest.PagoRequest... pagos) {
-        return new VentaRequest(id, List.of(new VentaRequest.Linea(gaseosa, new BigDecimal(cantidad))),
+        return new VentaRequest(id, List.of(new VentaRequest.Linea(gaseosa, new BigDecimal(cantidad), null, null)),
                 List.of(pagos), null, null);
     }
 
@@ -182,5 +184,76 @@ class VentaServiceTest extends IntegrationTest {
         var motivo = new AnularVentaRequest("Error");
         ventaService.anular(dueno.getId(), id, motivo);
         assertThrows(ReglaNegocioException.class, () -> ventaService.anular(dueno.getId(), id, motivo));
+    }
+
+    // --- Producto «Varios» (precio libre) ---
+
+    @Autowired MovimientoInventarioRepository movimientosInventario;
+
+    private UUID varios() {
+        return productoService.crear(new ProductoRequest(UUID.randomUUID(), "Varios", null, null, null,
+                0, 0, BigDecimal.ZERO, UnidadMedida.UND, true, true)).id();
+    }
+
+    private VentaResponse venderLinea(VentaRequest.Linea linea, long total) {
+        return ventaService.registrar(cajero.getId(), new VentaRequest(UUID.randomUUID(), List.of(linea),
+                List.of(pago(MedioPago.NEQUI, total)), null, null));
+    }
+
+    @Test
+    void varios_usa_el_precio_y_la_descripcion_que_escribe_la_caja() {
+        abrirCaja();
+        UUID v = varios();
+        VentaResponse r = venderLinea(new VentaRequest.Linea(v, new BigDecimal("2"), 1_750L, "  Bolsa de hielo "), 3_500);
+
+        var d = r.detalles().getFirst();
+        assertEquals(1_750, d.precioUnitario());
+        assertEquals(3_500, d.subtotal());
+        assertEquals("Bolsa de hielo", d.descripcion());
+        assertEquals(3_500, r.total());
+    }
+
+    @Test
+    void varios_no_mueve_inventario_ni_al_vender_ni_al_anular() {
+        abrirCaja();
+        UUID v = varios();
+        UUID venta = venderLinea(new VentaRequest.Linea(v, BigDecimal.ONE, 2_000L, null), 2_000).id();
+        ventaService.anular(dueno.getId(), venta, new AnularVentaRequest("Error"));
+
+        assertTrue(movimientosInventario.findByReferencia("venta:" + venta).isEmpty());
+        assertTrue(movimientosInventario.findByReferencia("anulacion:" + venta).isEmpty());
+        assertEquals(0, BigDecimal.ZERO.compareTo(productoService.obtener(v).stock()));
+        assertFalse(productoService.obtener(v).seEstaAcabando());
+    }
+
+    @Test
+    void venta_mixta_anulada_solo_devuelve_el_stock_del_producto_normal() {
+        abrirCaja();
+        UUID v = varios();
+        UUID venta = ventaService.registrar(cajero.getId(), new VentaRequest(UUID.randomUUID(), List.of(
+                new VentaRequest.Linea(gaseosa, BigDecimal.ONE, null, null),
+                new VentaRequest.Linea(v, BigDecimal.ONE, 1_000L, null)),
+                List.of(pago(MedioPago.NEQUI, 3_500)), null, null)).id();
+        ventaService.anular(dueno.getId(), venta, new AnularVentaRequest("Error"));
+
+        assertEquals(0, BigDecimal.ZERO.compareTo(stock()));
+        assertEquals(1, movimientosInventario.findByReferencia("anulacion:" + venta).size());
+    }
+
+    @Test
+    void varios_sin_precio_se_rechaza() {
+        abrirCaja();
+        UUID v = varios();
+        var e = assertThrows(ReglaNegocioException.class,
+                () -> venderLinea(new VentaRequest.Linea(v, BigDecimal.ONE, null, null), 0));
+        assertTrue(e.getMessage().contains("Escriba el precio"));
+    }
+
+    @Test
+    void producto_normal_no_acepta_precio_desde_la_caja() {
+        abrirCaja();
+        var e = assertThrows(ReglaNegocioException.class,
+                () -> venderLinea(new VentaRequest.Linea(gaseosa, BigDecimal.ONE, 100L, null), 100));
+        assertTrue(e.getMessage().contains("no se puede cambiar"));
     }
 }

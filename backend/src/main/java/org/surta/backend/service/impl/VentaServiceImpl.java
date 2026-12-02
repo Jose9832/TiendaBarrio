@@ -58,22 +58,30 @@ public class VentaServiceImpl implements VentaService {
             Producto p = productos.findByIdForUpdate(l.productoId())
                     .filter(Producto::isActivo)
                     .orElseThrow(() -> new RecursoNoEncontradoException("Producto", l.productoId()));
-            long sub = l.cantidad().multiply(BigDecimal.valueOf(p.getPrecioVenta()))
+            // El precio lo pone el backend; solo en «Varios» (precio libre) lo escribe la caja.
+            if (p.isPrecioLibre() && l.precioUnitario() == null)
+                throw new ReglaNegocioException("Escriba el precio de «" + p.getNombre() + "»");
+            if (!p.isPrecioLibre() && (l.precioUnitario() != null || l.descripcion() != null))
+                throw new ReglaNegocioException("El precio de «" + p.getNombre() + "» no se puede cambiar en la venta");
+            long precio = p.isPrecioLibre() ? l.precioUnitario() : p.getPrecioVenta();
+            long sub = l.cantidad().multiply(BigDecimal.valueOf(precio))
                     .setScale(0, RoundingMode.HALF_UP).longValueExact();
 
             DetalleVenta d = new DetalleVenta();
             d.setId(UUID.randomUUID());
             d.setProductoId(p.getId());
+            d.setDescripcion(l.descripcion() == null || l.descripcion().isBlank() ? null : l.descripcion().trim());
             d.setCantidad(l.cantidad());
-            d.setPrecioUnitario(p.getPrecioVenta());
+            d.setPrecioUnitario(precio);
             d.setCostoUnitario(p.getCosto());
             d.setSubtotal(sub);
             venta.agregarDetalle(d);
             subtotal += sub;
 
-            // Se puede vender sin stock: el stock queda negativo.
-            movimientos.save(movimiento(p.getId(), usuarioId, TipoMovimiento.VENTA, l.cantidad().negate(),
-                    p.getCosto(), ahora, "venta:" + venta.getId()));
+            // Se puede vender sin stock: el stock queda negativo. «Varios» no lleva inventario.
+            if (!p.isPrecioLibre())
+                movimientos.save(movimiento(p.getId(), usuarioId, TipoMovimiento.VENTA, l.cantidad().negate(),
+                        p.getCosto(), ahora, "venta:" + venta.getId()));
         }
 
         long total = redondeoA > 1 ? subtotal - subtotal % redondeoA : subtotal;
@@ -128,8 +136,9 @@ public class VentaServiceImpl implements VentaService {
 
         Instant ahora = Instant.now();
         v.anular(usuarioId, request.motivo(), ahora);
-        for (DetalleVenta d : v.getDetalles()) {
-            movimientos.save(movimiento(d.getProductoId(), usuarioId, TipoMovimiento.AJUSTE, d.getCantidad(),
+        // Devuelve exactamente lo que movió la venta («Varios» no movió inventario, así que no se devuelve nada).
+        for (MovimientoInventario m : movimientos.findByReferencia("venta:" + v.getId())) {
+            movimientos.save(movimiento(m.getProductoId(), usuarioId, TipoMovimiento.AJUSTE, m.getCantidad().negate(),
                     null, ahora, "anulacion:" + v.getId()));
         }
         fiadoService.revertir(v.getId(), usuarioId);

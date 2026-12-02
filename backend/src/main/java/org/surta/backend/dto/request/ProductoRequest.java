@@ -20,5 +20,7 @@ public record ProductoRequest(
         @PositiveOrZero long costo,
         @NotNull @PositiveOrZero BigDecimal stockMinimo,
         @NotNull UnidadMedida unidad,
-        boolean favorito
+        boolean favorito,
+        /** true para «Varios»: el precio se escribe al vender y no lleva inventario. Si no viene, false. */
+        Boolean precioLibre
 ) {}

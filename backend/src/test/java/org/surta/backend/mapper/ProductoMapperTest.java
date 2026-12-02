@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ProductoMapperTest {
 
     private final ProductoRequest request = new ProductoRequest(UUID.randomUUID(), "  Arroz  ", "arrocito",
-            null, UUID.randomUUID(), 4_000, 3_000, new BigDecimal("5"), UnidadMedida.LB, true);
+            null, UUID.randomUUID(), 4_000, 3_000, new BigDecimal("5"), UnidadMedida.LB, true, false);
 
     @Test
     void to_entity_copia_los_campos_y_limpia_el_nombre() {

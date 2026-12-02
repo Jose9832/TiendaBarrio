@@ -56,6 +56,8 @@ public class InventarioServiceImpl implements InventarioService {
         for (EntradaMercanciaRequest.Item item : request.items()) {
             Producto p = productos.findByIdForUpdate(item.productoId())
                     .orElseThrow(() -> new RecursoNoEncontradoException("Producto", item.productoId()));
+            if (p.isPrecioLibre())
+                throw new ReglaNegocioException("«" + p.getNombre() + "» es de precio libre y no lleva inventario");
             p.setCosto(item.costoUnitario()); // último costo de compra: la ganancia de ventas futuras usa este
             nuevos.add(movimientos.save(new MovimientoInventario(UUID.randomUUID(), p.getId(), request.proveedorId(),
                     usuarioId, TipoMovimiento.COMPRA, item.cantidad(), item.costoUnitario(), ahora, referencia,
@@ -82,7 +84,7 @@ public class InventarioServiceImpl implements InventarioService {
     @Override
     public List<ProductoResponse> alertas() {
         Map<UUID, BigDecimal> stock = stockPorProducto();
-        return productos.findByActivoTrueOrderByNombre().stream()
+        return productos.findByActivoTrueAndPrecioLibreFalseOrderByNombre().stream()
                 .map(p -> ProductoMapper.toResponse(p, stock.getOrDefault(p.getId(), BigDecimal.ZERO)))
                 .filter(ProductoResponse::seEstaAcabando)
                 .toList();
@@ -96,7 +98,7 @@ public class InventarioServiceImpl implements InventarioService {
         Map<UUID, Instant> ultimaVenta = new HashMap<>();
         for (Object[] f : movimientos.ultimaVentaPorProducto()) ultimaVenta.put((UUID) f[0], (Instant) f[1]);
 
-        return productos.findByActivoTrueOrderByNombre().stream()
+        return productos.findByActivoTrueAndPrecioLibreFalseOrderByNombre().stream()
                 .filter(p -> stock.getOrDefault(p.getId(), BigDecimal.ZERO).signum() > 0)
                 .filter(p -> ultimaVenta.get(p.getId()) == null || ultimaVenta.get(p.getId()).isBefore(desde))
                 .map(p -> {
@@ -117,7 +119,7 @@ public class InventarioServiceImpl implements InventarioService {
 
         // LinkedHashMap: conserva el orden por nombre de producto dentro de cada proveedor.
         Map<Optional<UUID>, List<PedidoSugeridoResponse.Item>> porProveedor = new LinkedHashMap<>();
-        for (Producto p : productos.findByActivoTrueOrderByNombre()) {
+        for (Producto p : productos.findByActivoTrueAndPrecioLibreFalseOrderByNombre()) {
             if (proveedorId != null && !proveedorId.equals(p.getProveedorId())) continue;
             BigDecimal s = stock.getOrDefault(p.getId(), BigDecimal.ZERO);
             if (s.compareTo(p.getStockMinimo()) > 0) continue; // no se está acabando

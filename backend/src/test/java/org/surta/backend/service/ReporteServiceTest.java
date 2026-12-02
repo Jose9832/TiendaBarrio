@@ -40,7 +40,7 @@ class ReporteServiceTest extends IntegrationTest {
 
     private UUID vender(String cantidad, long total) {
         return ventaService.registrar(cajero.getId(), new VentaRequest(UUID.randomUUID(),
-                List.of(new VentaRequest.Linea(gaseosa, new BigDecimal(cantidad))),
+                List.of(new VentaRequest.Linea(gaseosa, new BigDecimal(cantidad), null, null)),
                 List.of(new VentaRequest.PagoRequest(MedioPago.NEQUI, total, null)), null, null)).id();
     }
 
