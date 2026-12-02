@@ -12,6 +12,7 @@ import org.surta.backend.exception.RecursoNoEncontradoException;
 import org.surta.backend.exception.ReglaNegocioException;
 import org.surta.backend.mapper.VentaMapper;
 import org.surta.backend.repository.*;
+import org.surta.backend.service.FiadoService;
 import org.surta.backend.service.VentaService;
 
 import java.math.BigDecimal;
@@ -29,6 +30,7 @@ public class VentaServiceImpl implements VentaService {
     private final TurnoCajaRepository turnos;
     private final UsuarioRepository usuarios;
     private final MovimientoInventarioRepository movimientos;
+    private final FiadoService fiadoService;
 
     /** Múltiplo al que se redondea el total hacia abajo (0 o 1 = sin redondeo). */
     @Value("${pos.redondeo:50}")
@@ -80,9 +82,13 @@ public class VentaServiceImpl implements VentaService {
         venta.setTotal(total);
 
         long pagado = 0;
+        long fiado = 0;
         for (VentaRequest.PagoRequest pr : request.pagos()) {
-            // shortcut: el fiado necesita cliente, límite y autorización del dueño; se habilita con el módulo de fiado.
-            if (pr.medio() == MedioPago.FIADO) throw new ReglaNegocioException("El fiado aún no está disponible");
+            if (pr.medio() == MedioPago.FIADO) {
+                if (request.clienteId() == null) throw new ReglaNegocioException("Para fiar hay que elegir el vecino");
+                if (fiado > 0) throw new ReglaNegocioException("Solo puede haber un pago con fiado por venta");
+                fiado = pr.monto();
+            }
             Pago pago = new Pago();
             pago.setId(UUID.randomUUID());
             pago.setMedio(pr.medio());
@@ -99,7 +105,11 @@ public class VentaServiceImpl implements VentaService {
         if (pagado != total)
             throw new ReglaNegocioException("Los pagos ($" + pagado + ") no cuadran con el total ($" + total + ")");
 
-        return VentaMapper.toResponse(ventas.save(venta));
+        if (fiado > 0) venta.setClienteId(request.clienteId());
+        Venta guardada = ventas.save(venta);
+        // Después de guardar (el cargo apunta a la venta); si no se autoriza, la transacción deshace todo.
+        if (fiado > 0) fiadoService.cargar(request.clienteId(), venta.getId(), fiado, usuarioId, request.autorizacion());
+        return VentaMapper.toResponse(guardada);
     }
 
     @Override
@@ -122,6 +132,7 @@ public class VentaServiceImpl implements VentaService {
             movimientos.save(movimiento(d.getProductoId(), usuarioId, TipoMovimiento.AJUSTE, d.getCantidad(),
                     null, ahora, "anulacion:" + v.getId()));
         }
+        fiadoService.revertir(v.getId(), usuarioId);
         return VentaMapper.toResponse(v);
     }
 

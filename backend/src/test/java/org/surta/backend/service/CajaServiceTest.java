@@ -41,7 +41,7 @@ class CajaServiceTest extends IntegrationTest {
     private UUID vender(MedioPago medio, long monto, Long recibido) {
         return ventaService.registrar(cajero.getId(), new VentaRequest(UUID.randomUUID(),
                 List.of(new VentaRequest.Linea(pan, BigDecimal.ONE)),
-                List.of(new VentaRequest.PagoRequest(medio, monto, recibido)), null)).id();
+                List.of(new VentaRequest.PagoRequest(medio, monto, recibido)), null, null)).id();
     }
 
     @Test

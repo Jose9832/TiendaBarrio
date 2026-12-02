@@ -19,7 +19,9 @@ public record VentaRequest(
         @NotEmpty List<@Valid Linea> lineas,
         @NotEmpty List<@Valid PagoRequest> pagos,
         /** Solo si parte se paga con fiado. */
-        UUID clienteId
+        UUID clienteId,
+        /** Clave del dueño, solo cuando el fiado la requiere (pasa el límite o el vecino está en mora). */
+        @Valid LoginRequest autorizacion
 ) {
     public record Linea(@NotNull UUID productoId, @NotNull @Positive BigDecimal cantidad) {}
 

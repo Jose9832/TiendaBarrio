@@ -48,7 +48,7 @@ class VentaServiceTest extends IntegrationTest {
 
     private VentaRequest venta(UUID id, String cantidad, VentaRequest.PagoRequest... pagos) {
         return new VentaRequest(id, List.of(new VentaRequest.Linea(gaseosa, new BigDecimal(cantidad))),
-                List.of(pagos), null);
+                List.of(pagos), null, null);
     }
 
     private static VentaRequest.PagoRequest efectivo(long monto, long recibido) {
@@ -131,9 +131,10 @@ class VentaServiceTest extends IntegrationTest {
     }
 
     @Test
-    void fiado_aun_no_esta_disponible() {
+    void fiado_sin_elegir_vecino_se_rechaza() {
         abrirCaja();
-        assertThrows(ReglaNegocioException.class, () -> vender("1", pago(MedioPago.FIADO, 2_500)));
+        var e = assertThrows(ReglaNegocioException.class, () -> vender("1", pago(MedioPago.FIADO, 2_500)));
+        assertTrue(e.getMessage().contains("vecino"));
     }
 
     @Test
