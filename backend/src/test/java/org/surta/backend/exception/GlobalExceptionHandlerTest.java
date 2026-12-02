@@ -1,4 +1,4 @@
-package org.surta.backend;
+package org.surta.backend.exception;
 
 import jakarta.validation.Valid;
 import org.junit.jupiter.api.Test;
