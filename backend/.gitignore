@@ -31,3 +31,6 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Respaldos de la base (datos reales: nunca al repositorio) ###
+respaldos/
