@@ -9,6 +9,7 @@ import org.surta.backend.dto.request.CerrarCajaRequest;
 import org.surta.backend.dto.response.TurnoCajaResponse;
 import org.surta.backend.exception.ReglaNegocioException;
 import org.surta.backend.mapper.TurnoCajaMapper;
+import org.surta.backend.repository.MovimientoFiadoRepository;
 import org.surta.backend.repository.SalidaCajaRepository;
 import org.surta.backend.repository.TurnoCajaRepository;
 import org.surta.backend.repository.VentaRepository;
@@ -25,6 +26,7 @@ public class CajaServiceImpl implements CajaService {
     private final TurnoCajaRepository turnos;
     private final VentaRepository ventas;
     private final SalidaCajaRepository salidas;
+    private final MovimientoFiadoRepository abonos;
 
     @Override
     @Transactional
@@ -48,7 +50,8 @@ public class CajaServiceImpl implements CajaService {
     @Transactional
     public TurnoCajaResponse cerrar(CerrarCajaRequest request) {
         TurnoCaja t = turnoAbierto();
-        long esperado = t.getBase() + ventas.efectivoCobradoEnTurno(t.getId()) - salidas.totalSalidas(t.getId());
+        long esperado = t.getBase() + ventas.efectivoCobradoEnTurno(t.getId())
+                + abonos.efectivoAbonadoDesde(t.getAbiertoEn()) - salidas.totalSalidas(t.getId());
         t.cerrar(Instant.now(), esperado, request.efectivoContado());
         return TurnoCajaMapper.toResponse(t);
     }

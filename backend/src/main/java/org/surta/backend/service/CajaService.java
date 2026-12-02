@@ -13,6 +13,6 @@ public interface CajaService {
     /** El turno abierto; ReglaNegocioException si la caja está cerrada. */
     TurnoCajaResponse actual();
 
-    /** Esperado = base + efectivo cobrado − salidas. Guarda la diferencia con lo contado. */
+    /** Esperado = base + efectivo cobrado + abonos en efectivo − salidas. Guarda la diferencia con lo contado. */
     TurnoCajaResponse cerrar(CerrarCajaRequest request);
 }
