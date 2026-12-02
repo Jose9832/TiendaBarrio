@@ -1,0 +1,26 @@
+package org.surta.backend.dto.request;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Mercancía que llega a la tienda. El id lo genera el cliente: un reintento no la duplica.
+ * costoUnitario pasa a ser el costo del producto (último costo de compra).
+ */
+public record EntradaMercanciaRequest(
+        @NotNull UUID id,
+        UUID proveedorId,
+        @NotEmpty List<@Valid Item> items,
+        @Size(max = 500) String nota
+) {
+    public record Item(@NotNull UUID productoId, @NotNull @Positive BigDecimal cantidad,
+                       @PositiveOrZero long costoUnitario) {}
+}

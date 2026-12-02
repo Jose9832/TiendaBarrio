@@ -8,9 +8,12 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.surta.backend.dto.request.AbrirCajaRequest;
 import org.surta.backend.dto.request.CerrarCajaRequest;
+import org.surta.backend.dto.request.SalidaCajaRequest;
+import org.surta.backend.dto.response.SalidaCajaResponse;
 import org.surta.backend.dto.response.TurnoCajaResponse;
 import org.surta.backend.service.CajaService;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -34,5 +37,17 @@ public class CajaController {
     @PostMapping("/cerrar")
     public TurnoCajaResponse cerrar(@Valid @RequestBody CerrarCajaRequest request) {
         return cajaService.cerrar(request);
+    }
+
+    @PostMapping("/salidas")
+    @ResponseStatus(HttpStatus.CREATED)
+    public SalidaCajaResponse registrarSalida(@AuthenticationPrincipal Jwt jwt,
+                                              @Valid @RequestBody SalidaCajaRequest request) {
+        return cajaService.registrarSalida(UUID.fromString(jwt.getSubject()), request);
+    }
+
+    @GetMapping("/salidas")
+    public List<SalidaCajaResponse> salidas() {
+        return cajaService.salidas();
     }
 }
