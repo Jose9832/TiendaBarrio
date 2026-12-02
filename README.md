@@ -2,7 +2,7 @@
 
 Punto de venta (POS) para **Renacer**, una tienda de barrio en Colombia. Está pensado para vender rápido, saber cuánto se ganó y llevar con confianza las cuentas de los vecinos (fiado). Debe ser más fácil que el cuaderno donde hoy se anota todo.
 
-> Estado: en construcción. Por ahora existen el modelo de datos y la capa de persistencia del backend.
+> Estado: el **backend del MVP está completo** (API REST con login, venta, fiado, caja, inventario, inicio del dueño y respaldo automático). El frontend está pendiente.
 
 ## Usuarios y roles
 
@@ -20,30 +20,31 @@ Punto de venta (POS) para **Renacer**, una tienda de barrio en Colombia. Está p
 - **Inicio del dueño:** vendido hoy, ganancia estimada, efectivo en caja y lista de «Para atender».
 - **Login** con roles y respaldo automático.
 
-Para V2: estado de cuenta y pedidos por WhatsApp, reportes, proveedores, mermas, venta en espera e impresora térmica.
+Para V2: estado de cuenta y pedidos por WhatsApp, más reportes, mermas, venta en espera e impresora térmica.
 
 ## Reglas de negocio clave
 
 - Moneda COP sin decimales, guardada como `long`. El redondeo del total es configurable (por defecto, hacia abajo a $50).
 - Medios de pago: Efectivo, Nequi, Daviplata, Bre-B y Fiado, con pago mixto. Los pagos digitales no se integran con bancos: el cajero confirma manualmente.
-- Se puede vender sin stock (con advertencia); el stock puede quedar negativo.
-- Un fiado que pasa el límite, o de un vecino con más de 30 días sin abonar, requiere autorización del dueño.
-- Las ventas no se borran: se anulan (solo el dueño, con motivo) y el stock vuelve con un movimiento inverso.
-- No se vende sin abrir la caja.
-- El backend calcula siempre el total válido; el frontend solo lo muestra.
+- Se puede vender sin stock; el stock puede quedar negativo.
+- Un fiado que pasa el límite, o de un vecino con más de 30 días sin abonar, requiere autorización del dueño (su clave en la caja, o que venda él mismo). Un vecino bloqueado no puede fiar.
+- Los abonos no pueden superar lo que debe el vecino. Los abonos en efectivo entran al cierre de caja.
+- Las ventas no se borran: se anulan (solo el dueño, con motivo); el stock y el fiado vuelven con movimientos inversos.
+- No se vende sin abrir la caja, y no se puede sacar de la caja más efectivo del que hay.
+- El backend calcula siempre el total válido; el frontend solo lo muestra. El precio solo lo escribe la caja en productos de precio libre («Varios»), que además no llevan inventario.
+- La entrada de mercancía actualiza el costo del producto al de la última compra.
 
 ## Principio de datos: «Nada se edita, todo se registra»
 
 - Ventas, abonos, entradas de mercancía y ajustes son registros que se agregan, nunca se sobrescriben.
 - El **stock** y el **saldo de fiado** se calculan a partir de los movimientos.
-- Los IDs son UUID generados en el cliente, para soportar trabajo sin conexión y evitar duplicados.
-- El precio se copia al detalle de la venta, para que el historial no cambie cuando cambian los precios.
+- Los IDs son UUID generados en el cliente, para soportar trabajo sin conexión y evitar duplicados: reintentar una venta, abono, entrada o salida con el mismo id no la duplica.
+- El precio y el costo se copian al detalle de la venta, para que el historial y la ganancia no cambien cuando cambian los precios.
 
 ## Stack
 
-- **Backend:** Java 21, Spring Boot (Web, Data JPA, Validation), PostgreSQL y Flyway. Pruebas con Testcontainers.
+- **Backend:** Java 21, Spring Boot 4 (Web MVC, Data JPA, Validation, Security con JWT), PostgreSQL 17 y Flyway. Pruebas con JUnit y Testcontainers.
 - **Frontend (pendiente):** React, Vite y TypeScript, con Zustand y TanStack Query.
-- **Por agregar:** Spring Security con JWT.
 
 ## Estructura del repositorio
 
@@ -51,11 +52,18 @@ Para V2: estado de cuenta y pedidos por WhatsApp, reportes, proveedores, mermas,
 SistemaPOS/
 ├─ backend/
 │  ├─ src/main/java/org/surta/backend/
-│  │  ├─ domain/       Entidades JPA y enums (Producto, Venta, Cliente, TurnoCaja...)
-│  │  └─ repository/   Repositorios Spring Data (uno por entidad)
-│  └─ src/main/resources/
-│     ├─ application.properties
-│     └─ db/migration/  Migraciones Flyway (V1__esquema_inicial.sql)
+│  │  ├─ config/       Seguridad (JWT, CORS) y creación del primer dueño
+│  │  ├─ controller/   Endpoints REST (/api/...)
+│  │  ├─ service/      Interfaces de servicio; impl/ con las implementaciones
+│  │  ├─ dto/          request/ y response/ (records con validación)
+│  │  ├─ mapper/       Conversión entidad ↔ DTO
+│  │  ├─ exception/    Excepciones del negocio y manejador global (ProblemDetail)
+│  │  ├─ domain/       Entidades JPA, enums y EstadoFiado
+│  │  └─ repository/   Repositorios Spring Data
+│  ├─ src/main/resources/
+│  │  ├─ application.properties
+│  │  └─ db/migration/  Migraciones Flyway (V1 esquema, V2 costo en detalle, V3 precio libre)
+│  └─ src/test/java/org/surta/backend/   Mismos paquetes; support/ tiene las clases base
 └─ README.md
 ```
 
@@ -67,15 +75,58 @@ Los movimientos de inventario y de fiado y las salidas de caja son inmutables (`
 
 ## Cómo ejecutar el backend
 
-Requisitos: JDK 21 y, para las pruebas, Docker (Testcontainers).
+Requisitos: JDK 21, PostgreSQL 17 y, para las pruebas, Docker (Testcontainers).
 
 ```bash
 cd backend
-./mvnw compile      # compilar
-./mvnw test         # pruebas (requiere Docker)
+./mvnw test             # pruebas (requiere Docker)
+./mvnw spring-boot:run  # ejecutar
 ```
 
-Para ejecutar la aplicación hace falta una base PostgreSQL y configurar `spring.datasource.url`, `spring.datasource.username` y `spring.datasource.password` en `application.properties` (o con variables de entorno). Flyway aplica las migraciones al arrancar.
+Flyway aplica las migraciones al arrancar. La configuración va por variables de entorno:
+
+| Variable | Para qué | Obligatoria |
+|---|---|---|
+| `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | Conexión a PostgreSQL, p. ej. `jdbc:postgresql://localhost:5432/pos` | Sí |
+| `POS_JWT_SECRET` | Firma de los tokens, mínimo 32 caracteres. Si falta, se usa una clave aleatoria y las sesiones se pierden al reiniciar | Recomendada |
+| `POS_DUENO_USUARIO`, `POS_DUENO_PASSWORD` | Crean el primer dueño, solo si la base no tiene usuarios (clave de mínimo 8 caracteres) | Solo el primer arranque |
+| `POS_PG_DUMP` | Ruta de `pg_dump` si no está en el PATH, p. ej. `C:\Program Files\PostgreSQL\17\bin\pg_dump.exe` | Para el respaldo |
+| `POS_RESPALDO_DIR` | Carpeta de los respaldos (por defecto `respaldos/`). Mejor una carpeta sincronizada (OneDrive, Google Drive) | No |
+| `POS_CORS_ORIGENES` | Orígenes del frontend, separados por coma (por defecto `http://localhost:5173`) | No |
+
+Otros ajustes en `application.properties`: redondeo (`pos.redondeo`), días de mora del fiado (`pos.fiado.dias-mora`), zona horaria (`pos.zona`), horario y cantidad de respaldos (`pos.respaldo.cron`, `pos.respaldo.conservar`).
+
+**Primer arranque:** con la base vacía y `POS_DUENO_USUARIO`/`POS_DUENO_PASSWORD` definidas, se crea el dueño. Él crea los cajeros desde la API (`POST /api/usuarios/cajeros`); después esas dos variables ya no se usan y se pueden borrar.
+
+### Respaldo y restauración
+
+La app hace un respaldo diario a las 10 p. m. (hora de Colombia) con `pg_dump` y conserva los últimos 14. El dueño también puede pedir uno con `POST /api/respaldos`. Restaurar se hace fuera de la app, a propósito:
+
+```bash
+pg_restore --clean --if-exists -d pos respaldos/pos-AAAA-MM-DD_HHmmss.dump
+```
+
+`pg_dump` debe ser de la misma versión que el servidor PostgreSQL o más nueva.
+
+## API
+
+Todo bajo `/api` y en JSON. Salvo el login, cada petición lleva `Authorization: Bearer <token>`. Los errores salen como [ProblemDetail](https://www.rfc-editor.org/rfc/rfc9457) con un mensaje legible en `detail` (400 datos inválidos con `errores` por campo, 401 sin sesión, 403 sin permiso, 404 no existe, 422 regla del negocio).
+
+| Área | Endpoints | Solo dueño |
+|---|---|---|
+| Login | `POST /auth/login` | — |
+| Productos | `GET /productos?q=`, `GET /productos/{id}`, `POST /productos`, `PUT /productos/{id}` | crear y editar |
+| Ventas | `POST /ventas`, `GET /ventas/{id}`, `POST /ventas/{id}/anular` | anular |
+| Caja | `POST /caja/abrir`, `GET /caja/actual`, `POST /caja/cerrar`, `POST /caja/salidas`, `GET /caja/salidas` | — |
+| Fiado | `GET /clientes?q=`, `GET /clientes/atrasados`, `GET /clientes/{id}`, `POST /clientes`, `PUT /clientes/{id}`, `GET /clientes/{id}/movimientos`, `POST /clientes/{id}/abonos` | crear y editar vecinos |
+| Inventario | `POST /inventario/entradas`, `GET /inventario/alertas`, `GET /inventario/sin-movimiento?dias=`, `GET /inventario/pedido-sugerido?proveedorId=` | todo menos alertas |
+| Proveedores | `GET /proveedores`, `POST /proveedores`, `PUT /proveedores/{id}` | sí |
+| Inicio del dueño | `GET /inicio` | sí |
+| Reportes | `GET /reportes/diario?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` | sí |
+| Usuarios | `GET /usuarios`, `POST /usuarios/cajeros`, `PUT /usuarios/{id}/password` | sí |
+| Respaldos | `GET /respaldos`, `POST /respaldos` | sí |
+
+Una venta fiada que necesita autorización responde 422 con `requiereAutorizacion: true`; la caja reintenta enviando `"autorizacion": {"username", "password"}` del dueño.
 
 ## Diseño
 
@@ -83,6 +134,6 @@ Estilo minimalista: tarjetas planas, fuente Figtree, números tabulares, zonas t
 
 ## Próximos pasos
 
-1. Prueba de integración con Testcontainers que levante `V1` y valide el mapeo.
-2. Esqueleto de punta a punta: buscar → agregar → cobrar en efectivo → guardar → bajar stock.
-3. Fiado, caja, inventario y reportes, una funcionalidad completa a la vez.
+1. Frontend (React + Vite): login, pantalla de venta, fiado, caja, inventario e inicio del dueño.
+2. Búsqueda de productos tolerante a errores de escritura.
+3. V2: estado de cuenta y pedidos por WhatsApp, mermas, venta en espera e impresora térmica.
