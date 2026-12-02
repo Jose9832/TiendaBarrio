@@ -35,6 +35,10 @@ public class DetalleVenta {
     @Column(name = "precio_unitario", nullable = false)
     private long precioUnitario;
 
+    /** Costo copiado al momento de vender: la ganancia histórica no cambia si cambia el costo. */
+    @Column(name = "costo_unitario", nullable = false)
+    private long costoUnitario;
+
     @Column(nullable = false)
     private long subtotal;
 }

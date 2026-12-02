@@ -1,0 +1,48 @@
+package org.surta.backend.controller;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import org.surta.backend.dto.request.ProductoRequest;
+import org.surta.backend.dto.response.ProductoResponse;
+import org.surta.backend.exception.ReglaNegocioException;
+import org.surta.backend.service.ProductoService;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/productos")
+@RequiredArgsConstructor
+public class ProductoController {
+
+    private final ProductoService productoService;
+
+    /** Sin q devuelve los favoritos. */
+    @GetMapping
+    public List<ProductoResponse> buscar(@RequestParam(required = false) String q) {
+        return productoService.buscar(q);
+    }
+
+    @GetMapping("/{id}")
+    public ProductoResponse obtener(@PathVariable UUID id) {
+        return productoService.obtener(id);
+    }
+
+    /** Crear productos y cambiar precios: solo el dueño. */
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('DUENO')")
+    public ProductoResponse crear(@Valid @RequestBody ProductoRequest request) {
+        return productoService.crear(request);
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('DUENO')")
+    public ProductoResponse actualizar(@PathVariable UUID id, @Valid @RequestBody ProductoRequest request) {
+        if (!id.equals(request.id())) throw new ReglaNegocioException("El id de la URL no coincide con el del cuerpo");
+        return productoService.actualizar(id, request);
+    }
+}

@@ -22,6 +22,25 @@ public interface VentaRepository extends JpaRepository<Venta, UUID> {
             """)
     long totalVendido(@Param("desde") Instant desde, @Param("hasta") Instant hasta);
 
+    /**
+     * Por día (en la zona horaria dada): [fecha 'YYYY-MM-DD', número de ventas, vendido, costo].
+     * Solo ventas completadas. El costo usa el costo copiado en el detalle al vender.
+     */
+    @Query(nativeQuery = true, value = """
+            select to_char(x.dia, 'YYYY-MM-DD'), count(*),
+                   cast(coalesce(sum(x.total), 0) as bigint), cast(coalesce(sum(x.costo), 0) as bigint)
+            from (select cast(v.fecha at time zone :zona as date) as dia,
+                         v.total,
+                         (select coalesce(sum(round(d.cantidad * d.costo_unitario)), 0)
+                          from detalle_venta d where d.venta_id = v.id) as costo
+                  from venta v
+                  where v.estado = 'COMPLETADA' and v.fecha >= :desde and v.fecha < :hasta) x
+            group by x.dia
+            order by x.dia
+            """)
+    List<Object[]> resumenPorDia(@Param("desde") Instant desde, @Param("hasta") Instant hasta,
+                                 @Param("zona") String zona);
+
     /** Efectivo cobrado en un turno (el monto ya excluye el cambio devuelto). */
     @Query("""
             select coalesce(sum(p.monto), 0) from Pago p

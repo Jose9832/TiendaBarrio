@@ -1,14 +1,11 @@
-package org.surta.backend;
+package org.surta.backend.repository;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.transaction.annotation.Transactional;
 import org.surta.backend.domain.*;
-import org.surta.backend.repository.*;
+import org.surta.backend.support.IntegrationTest;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -20,14 +17,10 @@ import static org.junit.jupiter.api.Assertions.*;
  * Levanta PostgreSQL real, aplica las migraciones de Flyway y comprueba que las
  * entidades coinciden con el esquema (ddl-auto=validate) y que las consultas
  * calculadas (stock, saldo, efectivo) dan los números correctos.
- * Cada prueba corre en una transacción que se deshace al terminar.
+ * Cada prueba corre en una transacción que se deshace al terminar (ver IntegrationTest).
  */
-@Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@Transactional
-class RepositoriosIntegrationTest {
+class RepositoriosIntegrationTest extends IntegrationTest {
 
-    @Autowired UsuarioRepository usuarios;
     @Autowired ProductoRepository productos;
     @Autowired MovimientoInventarioRepository movimientosInventario;
     @Autowired ClienteRepository clientes;
