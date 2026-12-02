@@ -1,0 +1,40 @@
+package org.surta.backend.domain;
+
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+@Entity
+@Table(name = "detalle_venta")
+@Getter
+@Setter
+@NoArgsConstructor
+public class DetalleVenta {
+
+    @Id
+    private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "venta_id")
+    private Venta venta;
+
+    @Column(name = "producto_id", nullable = false)
+    private UUID productoId;
+
+    /** Texto libre para el producto «Varios». */
+    private String descripcion;
+
+    @Column(nullable = false, precision = 12, scale = 3)
+    private BigDecimal cantidad;
+
+    /** Precio copiado al momento de vender: el historial no cambia si cambia el precio. */
+    @Column(name = "precio_unitario", nullable = false)
+    private long precioUnitario;
+
+    @Column(nullable = false)
+    private long subtotal;
+}
