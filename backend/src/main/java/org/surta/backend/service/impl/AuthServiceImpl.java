@@ -19,6 +19,7 @@ import org.surta.backend.service.AuthService;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 @Service
 @RequiredArgsConstructor
@@ -40,7 +41,7 @@ public class AuthServiceImpl implements AuthService {
                 .filter(x -> passwordEncoder.matches(request.password(), x.getPasswordHash()))
                 .orElseThrow(CredencialesInvalidasException::new);
 
-        Instant ahora = Instant.now();
+        Instant ahora = Instant.now().truncatedTo(ChronoUnit.SECONDS); // el JWT guarda segundos: expiraEn debe coincidir
         Instant expira = ahora.plus(Duration.ofHours(horas));
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .subject(u.getId().toString())
