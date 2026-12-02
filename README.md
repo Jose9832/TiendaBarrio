@@ -24,7 +24,7 @@ Para V2: estado de cuenta y pedidos por WhatsApp, más reportes, mermas, venta e
 
 ## Reglas de negocio clave
 
-- Moneda COP sin decimales, guardada como `long`. El redondeo del total es configurable (por defecto, hacia abajo a $50).
+- Moneda COP sin decimales, guardada como `long`. El redondeo del total es configurable (por defecto, hacia abajo a $50); una venta de menos de $50 se cobra en $50, nunca en $0.
 - Medios de pago: Efectivo, Nequi, Daviplata, Bre-B y Fiado, con pago mixto. Los pagos digitales no se integran con bancos: el cajero confirma manualmente.
 - Se puede vender sin stock; el stock puede quedar negativo.
 - Un fiado que pasa el límite, o de un vecino con más de 30 días sin abonar, requiere autorización del dueño (su clave en la caja, o que venda él mismo). Un vecino bloqueado no puede fiar.

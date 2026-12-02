@@ -159,6 +159,32 @@ class FiadoServiceTest extends IntegrationTest {
         assertEquals(venta, reversion.ventaId());
     }
 
+    @Test
+    void anular_un_fiado_ya_abonado_en_parte_solo_devuelve_lo_que_aun_debe() {
+        UUID venta = venderFiado(cajero, carlos, 2, null).id(); // debe 20.000
+        fiadoService.abonar(carlos, cajero.getId(), new AbonoRequest(UUID.randomUUID(), 5_000, MedioPago.NEQUI, null));
+
+        ventaService.anular(dueno.getId(), venta, new AnularVentaRequest("Devolvió el mercado"));
+
+        assertEquals(0, saldo(carlos), "nunca queda en negativo");
+        assertEquals(30_000, clienteService.obtener(carlos).disponible(), "el disponible no pasa del límite");
+        MovimientoFiadoResponse reversion = fiadoService.movimientos(carlos).stream()
+                .filter(m -> m.tipo() == TipoMovimientoFiado.ABONO && m.medio() == null).findFirst().orElseThrow();
+        assertEquals(15_000, reversion.monto());
+        assertTrue(reversion.nota().contains("ya había abonado $5000"));
+    }
+
+    @Test
+    void anular_un_fiado_ya_pagado_del_todo_no_deja_la_cuenta_en_negativo() {
+        UUID venta = venderFiado(cajero, carlos, 2, null).id();
+        fiadoService.abonar(carlos, cajero.getId(), new AbonoRequest(UUID.randomUUID(), 20_000, MedioPago.NEQUI, null));
+
+        ventaService.anular(dueno.getId(), venta, new AnularVentaRequest("Error"));
+
+        assertEquals(0, saldo(carlos));
+        assertEquals(2, fiadoService.movimientos(carlos).size(), "no hay nada que revertir: solo el cargo y el abono");
+    }
+
     // --- Abonos ---
 
     @Test

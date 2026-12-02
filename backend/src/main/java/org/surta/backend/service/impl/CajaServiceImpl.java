@@ -55,19 +55,20 @@ public class CajaServiceImpl implements CajaService {
     @Override
     @Transactional
     public TurnoCajaResponse cerrar(CerrarCajaRequest request) {
-        TurnoCaja t = turnoAbierto();
+        // Bloqueado: las ventas, salidas y abonos en curso terminan antes, y entran en el esperado.
+        TurnoCaja t = turnoAbiertoBloqueado();
         t.cerrar(Instant.now(), efectivoEnCaja(t), request.efectivoContado());
         return TurnoCajaMapper.toResponse(t);
     }
 
-    // shortcut: dos salidas al mismo tiempo podrían pasar juntas el efectivo disponible; bloquear el turno si eso llega a pasar.
     @Override
     @Transactional
     public SalidaCajaResponse registrarSalida(UUID usuarioId, SalidaCajaRequest request) {
         var existente = salidas.findById(request.id());
         if (existente.isPresent()) return SalidaCajaMapper.toResponse(existente.get());
 
-        TurnoCaja t = turnoAbierto();
+        // Bloqueado: dos salidas a la vez no pasan juntas el efectivo disponible.
+        TurnoCaja t = turnoAbiertoBloqueado();
         long disponible = efectivoEnCaja(t);
         if (request.monto() > disponible)
             throw new ReglaNegocioException("En la caja solo hay $" + disponible + "; no se pueden sacar $" + request.monto());
@@ -89,5 +90,9 @@ public class CajaServiceImpl implements CajaService {
 
     private TurnoCaja turnoAbierto() {
         return turnos.findByCerradoEnIsNull().orElseThrow(() -> new ReglaNegocioException("La caja está cerrada"));
+    }
+
+    private TurnoCaja turnoAbiertoBloqueado() {
+        return turnos.findAbiertoForUpdate().orElseThrow(() -> new ReglaNegocioException("La caja está cerrada"));
     }
 }

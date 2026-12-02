@@ -3,14 +3,19 @@ package org.surta.backend.service;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.surta.backend.domain.Categoria;
+import org.surta.backend.domain.Rol;
 import org.surta.backend.domain.UnidadMedida;
+import org.surta.backend.domain.Usuario;
+import org.surta.backend.dto.request.EntradaMercanciaRequest;
 import org.surta.backend.dto.request.ProductoRequest;
 import org.surta.backend.dto.response.ProductoResponse;
 import org.surta.backend.exception.RecursoNoEncontradoException;
+import org.surta.backend.exception.ReglaNegocioException;
 import org.surta.backend.repository.CategoriaRepository;
 import org.surta.backend.support.IntegrationTest;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -92,5 +97,29 @@ class ProductoServiceTest extends IntegrationTest {
         assertTrue(lista.stream().anyMatch(p -> p.id().equals(favorito)));
         assertTrue(lista.stream().noneMatch(p -> p.id().equals(normal)));
         assertEquals(lista, productoService.buscar(" "));
+    }
+
+    @Autowired InventarioService inventarioService;
+
+    private ProductoRequest comoPrecioLibre(UUID id) {
+        return new ProductoRequest(id, "Arroz", null, null, null, 4_000, 3_000, BigDecimal.ZERO, UnidadMedida.UND, false, true);
+    }
+
+    @Test
+    void producto_con_stock_no_puede_pasar_a_precio_libre() {
+        UUID arroz = producto("Arroz", 4_000, 3_000);
+        Usuario dueno = usuario(Rol.DUENO);
+        inventarioService.registrarEntrada(dueno.getId(), new EntradaMercanciaRequest(UUID.randomUUID(), null,
+                List.of(new EntradaMercanciaRequest.Item(arroz, new BigDecimal("20"), 3_000)), null));
+
+        var e = assertThrows(ReglaNegocioException.class, () -> productoService.actualizar(arroz, comoPrecioLibre(arroz)));
+        assertTrue(e.getMessage().contains("tiene 20 en inventario"));
+        assertFalse(productoService.obtener(arroz).precioLibre());
+    }
+
+    @Test
+    void producto_sin_stock_si_puede_pasar_a_precio_libre() {
+        UUID arroz = producto("Arroz", 4_000, 3_000);
+        assertTrue(productoService.actualizar(arroz, comoPrecioLibre(arroz)).precioLibre());
     }
 }

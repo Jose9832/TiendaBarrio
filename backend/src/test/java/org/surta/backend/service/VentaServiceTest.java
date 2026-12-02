@@ -241,6 +241,16 @@ class VentaServiceTest extends IntegrationTest {
     }
 
     @Test
+    void venta_de_menos_de_50_se_cobra_el_minimo_en_vez_de_quedar_en_cero() {
+        abrirCaja();
+        VentaResponse r = venderLinea(new VentaRequest.Linea(varios(), BigDecimal.ONE, 40L, "Dulce"), 50);
+
+        assertEquals(40, r.subtotal());
+        assertEquals(50, r.total());
+        assertEquals(10, r.redondeo(), "el redondeo queda a favor de la tienda");
+    }
+
+    @Test
     void varios_sin_precio_se_rechaza() {
         abrirCaja();
         UUID v = varios();
