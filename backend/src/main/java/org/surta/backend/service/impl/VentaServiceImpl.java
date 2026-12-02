@@ -42,7 +42,8 @@ public class VentaServiceImpl implements VentaService {
         var existente = ventas.findById(request.id());
         if (existente.isPresent()) return VentaMapper.toResponse(existente.get());
 
-        TurnoCaja turno = turnos.findByCerradoEnIsNull()
+        // Bloquea el turno: si se está cerrando, espera y luego ya no lo encuentra abierto.
+        TurnoCaja turno = turnos.findAbiertoForUpdate()
                 .orElseThrow(() -> new ReglaNegocioException("No se puede vender sin abrir la caja"));
 
         Instant ahora = Instant.now();
@@ -85,6 +86,8 @@ public class VentaServiceImpl implements VentaService {
         }
 
         long total = redondeoA > 1 ? subtotal - subtotal % redondeoA : subtotal;
+        // Redondear hacia abajo dejaría en $0 una venta pequeña, que no se podría cobrar: se cobra el mínimo.
+        if (total == 0 && subtotal > 0) total = redondeoA;
         venta.setSubtotal(subtotal);
         venta.setRedondeo(total - subtotal);
         venta.setTotal(total);
@@ -131,7 +134,8 @@ public class VentaServiceImpl implements VentaService {
         Usuario u = usuarios.findById(usuarioId).orElseThrow(() -> new RecursoNoEncontradoException("Usuario", usuarioId));
         if (!u.esDueno()) throw new ReglaNegocioException("Solo el dueño puede anular ventas");
 
-        Venta v = buscarEntidad(ventaId);
+        // Bloqueo: una segunda anulación simultánea espera y luego ve la venta ya anulada.
+        Venta v = ventas.findByIdForUpdate(ventaId).orElseThrow(() -> new RecursoNoEncontradoException("Venta", ventaId));
         if (v.getEstado() == EstadoVenta.ANULADA) throw new ReglaNegocioException("La venta ya está anulada");
 
         Instant ahora = Instant.now();

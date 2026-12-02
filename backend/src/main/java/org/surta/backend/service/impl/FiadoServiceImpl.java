@@ -74,9 +74,17 @@ public class FiadoServiceImpl implements FiadoService {
     public void revertir(UUID ventaId, UUID usuarioId) {
         Instant ahora = Instant.now();
         for (MovimientoFiado cargo : movimientos.findByVentaIdAndTipo(ventaId, TipoMovimientoFiado.CARGO)) {
+            clientes.findByIdForUpdate(cargo.getClienteId()); // bloqueo: el saldo no cambia mientras se revierte
+            // Solo se devuelve lo que aún debe: no existe «saldo a favor». Si ya abonó parte, esa plata
+            // la devuelve el dueño aparte (p. ej. con una salida de caja).
+            long saldo = movimientos.saldo(cargo.getClienteId());
+            long reverso = Math.min(cargo.getMonto(), Math.max(0, saldo));
+            if (reverso == 0) continue;
+            String nota = reverso == cargo.getMonto() ? "Anulación de la venta"
+                    : "Anulación de la venta: ya había abonado $" + (cargo.getMonto() - reverso) + ", devolvérselo aparte";
             // ABONO sin medio: devuelve la deuda pero no cuenta como abono del vecino ni entra a caja.
             movimientos.save(new MovimientoFiado(UUID.randomUUID(), cargo.getClienteId(), TipoMovimientoFiado.ABONO,
-                    cargo.getMonto(), null, ventaId, usuarioId, null, ahora, "Anulación de la venta"));
+                    reverso, null, ventaId, usuarioId, null, ahora, nota));
         }
     }
 
@@ -87,14 +95,15 @@ public class FiadoServiceImpl implements FiadoService {
         if (existente.isPresent()) return MovimientoFiadoMapper.toResponse(existente.get());
 
         if (request.medio() == MedioPago.FIADO) throw new ReglaNegocioException("Un abono no se puede pagar con fiado");
+        // El efectivo entra al cajón: sin caja abierta no cuadraría el cierre. Se bloquea el turno
+        // antes que al vecino, en el mismo orden que la venta fiada, para que no se esperen entre sí.
+        if (request.medio() == MedioPago.EFECTIVO && turnos.findAbiertoForUpdate().isEmpty())
+            throw new ReglaNegocioException("Para recibir un abono en efectivo hay que abrir la caja");
         Cliente c = clientes.findByIdForUpdate(clienteId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Cliente", clienteId));
         long saldo = movimientos.saldo(clienteId);
         if (request.monto() > saldo)
             throw new ReglaNegocioException(c.getNombre() + " debe $" + saldo + "; el abono no puede ser mayor");
-        // El efectivo entra al cajón: sin caja abierta no cuadraría el cierre.
-        if (request.medio() == MedioPago.EFECTIVO && turnos.findByCerradoEnIsNull().isEmpty())
-            throw new ReglaNegocioException("Para recibir un abono en efectivo hay que abrir la caja");
 
         MovimientoFiado abono = new MovimientoFiado(request.id(), clienteId, TipoMovimientoFiado.ABONO,
                 request.monto(), request.medio().name(), null, usuarioId, null, Instant.now(), request.nota());
