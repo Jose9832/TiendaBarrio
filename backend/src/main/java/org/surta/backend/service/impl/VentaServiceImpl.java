@@ -1,0 +1,136 @@
+package org.surta.backend.service.impl;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.surta.backend.domain.*;
+import org.surta.backend.dto.request.AnularVentaRequest;
+import org.surta.backend.dto.request.VentaRequest;
+import org.surta.backend.dto.response.VentaResponse;
+import org.surta.backend.exception.RecursoNoEncontradoException;
+import org.surta.backend.exception.ReglaNegocioException;
+import org.surta.backend.mapper.VentaMapper;
+import org.surta.backend.repository.*;
+import org.surta.backend.service.VentaService;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class VentaServiceImpl implements VentaService {
+
+    private final VentaRepository ventas;
+    private final ProductoRepository productos;
+    private final TurnoCajaRepository turnos;
+    private final UsuarioRepository usuarios;
+    private final MovimientoInventarioRepository movimientos;
+
+    /** Múltiplo al que se redondea el total hacia abajo (0 o 1 = sin redondeo). */
+    @Value("${pos.redondeo:50}")
+    private long redondeoA;
+
+    @Override
+    @Transactional
+    public VentaResponse registrar(UUID usuarioId, VentaRequest request) {
+        var existente = ventas.findById(request.id());
+        if (existente.isPresent()) return VentaMapper.toResponse(existente.get());
+
+        TurnoCaja turno = turnos.findByCerradoEnIsNull()
+                .orElseThrow(() -> new ReglaNegocioException("No se puede vender sin abrir la caja"));
+
+        Instant ahora = Instant.now();
+        Venta venta = new Venta();
+        venta.setId(request.id());
+        venta.setFecha(ahora);
+        venta.setUsuarioId(usuarioId);
+        venta.setTurnoCajaId(turno.getId());
+
+        long subtotal = 0;
+        for (VentaRequest.Linea l : request.lineas()) {
+            // Bloqueo: dos cajas vendiendo el mismo producto no se pisan.
+            Producto p = productos.findByIdForUpdate(l.productoId())
+                    .filter(Producto::isActivo)
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Producto", l.productoId()));
+            long sub = l.cantidad().multiply(BigDecimal.valueOf(p.getPrecioVenta()))
+                    .setScale(0, RoundingMode.HALF_UP).longValueExact();
+
+            DetalleVenta d = new DetalleVenta();
+            d.setId(UUID.randomUUID());
+            d.setProductoId(p.getId());
+            d.setCantidad(l.cantidad());
+            d.setPrecioUnitario(p.getPrecioVenta());
+            d.setSubtotal(sub);
+            venta.agregarDetalle(d);
+            subtotal += sub;
+
+            // Se puede vender sin stock: el stock queda negativo.
+            movimientos.save(movimiento(p.getId(), usuarioId, TipoMovimiento.VENTA, l.cantidad().negate(),
+                    p.getCosto(), ahora, "venta:" + venta.getId()));
+        }
+
+        long total = redondeoA > 1 ? subtotal - subtotal % redondeoA : subtotal;
+        venta.setSubtotal(subtotal);
+        venta.setRedondeo(total - subtotal);
+        venta.setTotal(total);
+
+        long pagado = 0;
+        for (VentaRequest.PagoRequest pr : request.pagos()) {
+            // shortcut: el fiado necesita cliente, límite y autorización del dueño; se habilita con el módulo de fiado.
+            if (pr.medio() == MedioPago.FIADO) throw new ReglaNegocioException("El fiado aún no está disponible");
+            Pago pago = new Pago();
+            pago.setId(UUID.randomUUID());
+            pago.setMedio(pr.medio());
+            pago.setMonto(pr.monto());
+            if (pr.medio() == MedioPago.EFECTIVO) {
+                long recibido = pr.recibido() == null ? pr.monto() : pr.recibido();
+                if (recibido < pr.monto()) throw new ReglaNegocioException("El efectivo recibido no alcanza");
+                pago.setRecibido(recibido);
+                pago.setCambio(recibido - pr.monto());
+            }
+            venta.agregarPago(pago);
+            pagado += pr.monto();
+        }
+        if (pagado != total)
+            throw new ReglaNegocioException("Los pagos ($" + pagado + ") no cuadran con el total ($" + total + ")");
+
+        return VentaMapper.toResponse(ventas.save(venta));
+    }
+
+    @Override
+    public VentaResponse obtener(UUID id) {
+        return VentaMapper.toResponse(buscarEntidad(id));
+    }
+
+    @Override
+    @Transactional
+    public VentaResponse anular(UUID usuarioId, UUID ventaId, AnularVentaRequest request) {
+        Usuario u = usuarios.findById(usuarioId).orElseThrow(() -> new RecursoNoEncontradoException("Usuario", usuarioId));
+        if (!u.esDueno()) throw new ReglaNegocioException("Solo el dueño puede anular ventas");
+
+        Venta v = buscarEntidad(ventaId);
+        if (v.getEstado() == EstadoVenta.ANULADA) throw new ReglaNegocioException("La venta ya está anulada");
+
+        Instant ahora = Instant.now();
+        v.anular(usuarioId, request.motivo(), ahora);
+        for (DetalleVenta d : v.getDetalles()) {
+            movimientos.save(movimiento(d.getProductoId(), usuarioId, TipoMovimiento.AJUSTE, d.getCantidad(),
+                    null, ahora, "anulacion:" + v.getId()));
+        }
+        return VentaMapper.toResponse(v);
+    }
+
+    private Venta buscarEntidad(UUID id) {
+        return ventas.findById(id).orElseThrow(() -> new RecursoNoEncontradoException("Venta", id));
+    }
+
+    private static MovimientoInventario movimiento(UUID productoId, UUID usuarioId, TipoMovimiento tipo,
+                                                   BigDecimal cantidad, Long costo, Instant fecha, String referencia) {
+        return new MovimientoInventario(UUID.randomUUID(), productoId, null, usuarioId, tipo, cantidad,
+                costo, fecha, referencia, null);
+    }
+}
