@@ -60,10 +60,10 @@ class InicioServiceTest extends IntegrationTest {
     @Test
     void trae_ventas_y_ganancia_de_hoy_y_ayer_y_el_efectivo_en_caja() {
         UUID pan = productoService.crear(new ProductoRequest(UUID.randomUUID(), "Pan", null, null, null,
-                2_500, 1_500, BigDecimal.ZERO, UnidadMedida.UND, false)).id();
+                2_500, 1_500, BigDecimal.ZERO, UnidadMedida.UND, false, false)).id();
         cajaService.abrir(cajero.getId(), new AbrirCajaRequest(10_000));
         ventaService.registrar(cajero.getId(), new VentaRequest(UUID.randomUUID(),
-                List.of(new VentaRequest.Linea(pan, new BigDecimal("2"))),
+                List.of(new VentaRequest.Linea(pan, new BigDecimal("2"), null, null)),
                 List.of(new VentaRequest.PagoRequest(MedioPago.EFECTIVO, 5_000, 5_000L)), null, null));
 
         InicioResponse r = inicioService.resumen();

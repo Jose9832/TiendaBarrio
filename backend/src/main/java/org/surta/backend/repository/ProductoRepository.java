@@ -21,7 +21,8 @@ public interface ProductoRepository extends JpaRepository<Producto, UUID> {
 
     List<Producto> findByFavoritoTrueAndActivoTrueOrderByNombre();
 
-    List<Producto> findByActivoTrueOrderByNombre();
+    /** Productos que llevan inventario (sin los de precio libre como «Varios»). */
+    List<Producto> findByActivoTrueAndPrecioLibreFalseOrderByNombre();
 
     /** Búsqueda simple por nombre o alias (la tolerancia a errores se afina luego). */
     @Query("""

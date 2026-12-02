@@ -52,6 +52,10 @@ public class Producto {
     @Column(nullable = false)
     private boolean favorito;
 
+    /** «Varios» y similares: el precio se escribe al vender y no lleva inventario. */
+    @Column(name = "precio_libre", nullable = false)
+    private boolean precioLibre;
+
     @Column(nullable = false)
     private boolean activo = true;
 

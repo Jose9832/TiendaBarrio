@@ -45,7 +45,7 @@ class InventarioServiceTest extends IntegrationTest {
     /** Producto con mínimo y proveedor (null = sin proveedor). */
     private UUID producto(String nombre, long costo, String minimo, UUID proveedorId) {
         return productoService.crear(new ProductoRequest(UUID.randomUUID(), nombre, null, null, proveedorId,
-                costo * 2, costo, new BigDecimal(minimo), UnidadMedida.UND, false)).id();
+                costo * 2, costo, new BigDecimal(minimo), UnidadMedida.UND, false, false)).id();
     }
 
     private EntradaMercanciaResponse entrada(UUID proveedorId, UUID productoId, String cantidad, long costo) {
@@ -105,7 +105,7 @@ class InventarioServiceTest extends IntegrationTest {
         Usuario cajero = usuario(Rol.CAJERO);
         cajaService.abrir(cajero.getId(), new AbrirCajaRequest(0));
         UUID venta = ventaService.registrar(cajero.getId(), new VentaRequest(UUID.randomUUID(),
-                List.of(new VentaRequest.Linea(arroz, BigDecimal.ONE)),
+                List.of(new VentaRequest.Linea(arroz, BigDecimal.ONE, null, null)),
                 List.of(new VentaRequest.PagoRequest(MedioPago.NEQUI, 6_000, null)), null, null)).id();
 
         MovimientoInventario mov = movimientos.findByReferencia("venta:" + venta).getFirst();
@@ -219,5 +219,27 @@ class InventarioServiceTest extends IntegrationTest {
         List<PedidoSugeridoResponse> pedido = inventarioService.pedidoSugerido(la14);
         assertEquals(1, pedido.size());
         assertEquals(la14, pedido.getFirst().proveedorId());
+    }
+
+    // --- «Varios» (precio libre) no lleva inventario ---
+
+    private UUID varios() {
+        return productoService.crear(new ProductoRequest(UUID.randomUUID(), "Varios", null, null, null,
+                0, 0, new BigDecimal("5"), UnidadMedida.UND, true, true)).id();
+    }
+
+    @Test
+    void varios_no_sale_en_alertas_ni_en_pedido_sugerido() {
+        UUID v = varios(); // mínimo 5 y stock 0: sería alerta si llevara inventario
+        assertTrue(inventarioService.alertas().stream().noneMatch(p -> p.id().equals(v)));
+        assertTrue(inventarioService.pedidoSugerido(null).stream().flatMap(p -> p.items().stream())
+                .noneMatch(i -> i.productoId().equals(v)));
+    }
+
+    @Test
+    void varios_no_admite_entrada_de_mercancia() {
+        UUID v = varios();
+        var e = assertThrows(ReglaNegocioException.class, () -> entrada(null, v, "1", 100));
+        assertTrue(e.getMessage().contains("precio libre"));
     }
 }

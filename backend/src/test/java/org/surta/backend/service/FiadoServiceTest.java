@@ -60,7 +60,7 @@ class FiadoServiceTest extends IntegrationTest {
         var pagos = new java.util.ArrayList<>(List.of(otros));
         pagos.add(new VentaRequest.PagoRequest(MedioPago.FIADO, total - contado, null));
         return ventaService.registrar(vendedor.getId(), new VentaRequest(UUID.randomUUID(),
-                List.of(new VentaRequest.Linea(arroz, BigDecimal.valueOf(unidades))), pagos, cliente, autorizacion));
+                List.of(new VentaRequest.Linea(arroz, BigDecimal.valueOf(unidades), null, null)), pagos, cliente, autorizacion));
     }
 
     private long saldo(UUID cliente) {

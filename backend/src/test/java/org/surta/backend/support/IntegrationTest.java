@@ -44,7 +44,7 @@ public abstract class IntegrationTest {
     }
 
     protected ProductoRequest productoRequest(UUID id, String nombre, long precio, long costo) {
-        return new ProductoRequest(id, nombre, null, null, null, precio, costo, BigDecimal.ONE, UnidadMedida.UND, true);
+        return new ProductoRequest(id, nombre, null, null, null, precio, costo, BigDecimal.ONE, UnidadMedida.UND, true, false);
     }
 
     protected UUID producto(String nombre, long precio, long costo) {

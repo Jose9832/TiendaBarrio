@@ -44,14 +44,14 @@ class ProductoServiceTest extends IntegrationTest {
         categorias.saveAndFlush(c);
 
         ProductoResponse p = productoService.crear(new ProductoRequest(UUID.randomUUID(), "Lenteja", null,
-                c.getId(), null, 3_000, 2_000, BigDecimal.ZERO, UnidadMedida.LB, false));
+                c.getId(), null, 3_000, 2_000, BigDecimal.ZERO, UnidadMedida.LB, false, false));
         assertEquals(c.getId(), p.categoriaId());
     }
 
     @Test
     void categoria_inexistente_da_no_encontrado() {
         var r = new ProductoRequest(UUID.randomUUID(), "Lenteja", null, UUID.randomUUID(), null,
-                3_000, 2_000, BigDecimal.ZERO, UnidadMedida.LB, false);
+                3_000, 2_000, BigDecimal.ZERO, UnidadMedida.LB, false, false);
         assertThrows(RecursoNoEncontradoException.class, () -> productoService.crear(r));
     }
 
@@ -74,7 +74,7 @@ class ProductoServiceTest extends IntegrationTest {
     void buscar_por_nombre_o_alias_sin_importar_mayusculas() {
         UUID id = UUID.randomUUID();
         productoService.crear(new ProductoRequest(id, "Cerveza Águila", "pola, birra", null, null,
-                3_500, 2_600, BigDecimal.ZERO, UnidadMedida.UND, false));
+                3_500, 2_600, BigDecimal.ZERO, UnidadMedida.UND, false, false));
 
         assertTrue(productoService.buscar("POLA").stream().anyMatch(p -> p.id().equals(id)));
         assertTrue(productoService.buscar("  cerveza ").stream().anyMatch(p -> p.id().equals(id)));
@@ -86,7 +86,7 @@ class ProductoServiceTest extends IntegrationTest {
         UUID favorito = producto("Pan", 500, 300); // productoRequest lo marca favorito
         UUID normal = UUID.randomUUID();
         productoService.crear(new ProductoRequest(normal, "Fósforos", null, null, null,
-                200, 100, BigDecimal.ZERO, UnidadMedida.UND, false));
+                200, 100, BigDecimal.ZERO, UnidadMedida.UND, false, false));
 
         var lista = productoService.buscar(null);
         assertTrue(lista.stream().anyMatch(p -> p.id().equals(favorito)));

@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import org.surta.backend.domain.MedioPago;
 
 import java.math.BigDecimal;
@@ -23,7 +24,12 @@ public record VentaRequest(
         /** Clave del dueño, solo cuando el fiado la requiere (pasa el límite o el vecino está en mora). */
         @Valid LoginRequest autorizacion
 ) {
-    public record Linea(@NotNull UUID productoId, @NotNull @Positive BigDecimal cantidad) {}
+    /**
+     * precioUnitario y descripcion solo para productos de precio libre («Varios»): ahí el precio es
+     * obligatorio; en los demás productos el precio lo pone siempre el backend y mandarlo es un error.
+     */
+    public record Linea(@NotNull UUID productoId, @NotNull @Positive BigDecimal cantidad,
+                        @Positive Long precioUnitario, @Size(max = 120) String descripcion) {}
 
     /** recibido: solo efectivo, lo que entregó el cliente (para calcular el cambio). */
     public record PagoRequest(@NotNull MedioPago medio, @Positive long monto, Long recibido) {}

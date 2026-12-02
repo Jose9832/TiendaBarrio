@@ -30,6 +30,7 @@ public final class ProductoMapper {
         p.setStockMinimo(r.stockMinimo());
         p.setUnidad(r.unidad());
         p.setFavorito(r.favorito());
+        p.setPrecioLibre(Boolean.TRUE.equals(r.precioLibre()));
     }
 
     /** El stock viene de MovimientoInventarioRepository.stockActual. */
@@ -42,7 +43,8 @@ public final class ProductoMapper {
                 p.getPrecioVenta(),
                 p.getUnidad(),
                 p.isFavorito(),
+                p.isPrecioLibre(),
                 stock,
-                stock.compareTo(p.getStockMinimo()) <= 0);
+                !p.isPrecioLibre() && stock.compareTo(p.getStockMinimo()) <= 0); // «Varios» no lleva inventario
     }
 }
