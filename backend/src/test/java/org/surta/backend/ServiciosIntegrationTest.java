@@ -11,14 +11,18 @@ import org.surta.backend.domain.Rol;
 import org.surta.backend.domain.UnidadMedida;
 import org.surta.backend.domain.Usuario;
 import org.surta.backend.dto.request.*;
+import org.surta.backend.dto.response.ReporteDiaResponse;
 import org.surta.backend.dto.response.VentaResponse;
 import org.surta.backend.exception.ReglaNegocioException;
 import org.surta.backend.repository.UsuarioRepository;
 import org.surta.backend.service.CajaService;
 import org.surta.backend.service.ProductoService;
+import org.surta.backend.service.ReporteService;
 import org.surta.backend.service.VentaService;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
@@ -33,6 +37,7 @@ class ServiciosIntegrationTest {
     @Autowired ProductoService productoService;
     @Autowired CajaService cajaService;
     @Autowired VentaService ventaService;
+    @Autowired ReporteService reporteService;
     @Autowired UsuarioRepository usuarios;
 
     private Usuario dueno;
@@ -113,6 +118,29 @@ class ServiciosIntegrationTest {
 
         assertEquals(0, BigDecimal.ZERO.compareTo(productoService.obtener(gaseosa).stock()));
         assertThrows(ReglaNegocioException.class, () -> ventaService.anular(dueno.getId(), id, motivo));
+    }
+
+    @Test
+    void reporte_diario_da_la_ganancia_con_el_costo_del_momento_de_la_venta() {
+        cajaService.abrir(cajero.getId(), new AbrirCajaRequest(0));
+        // 2 × 2.530 = 5.060 → total 5.050; costo 2 × 1.800 = 3.600; ganancia 1.450
+        ventaService.registrar(cajero.getId(), venta(UUID.randomUUID(), "2", efectivo(5_050, 5_050)));
+
+        // Subir el costo después no cambia la ganancia de la venta ya hecha
+        productoService.actualizar(gaseosa, new ProductoRequest(gaseosa, "Gaseosa 400", "coca", null, null,
+                2_530, 2_400, BigDecimal.ONE, UnidadMedida.UND, true));
+
+        LocalDate hoy = LocalDate.now(ZoneId.of("America/Bogota"));
+        List<ReporteDiaResponse> dias = reporteService.diario(hoy.minusDays(1), hoy);
+
+        assertEquals(2, dias.size(), "ayer sin ventas también aparece, en cero");
+        assertEquals(0, dias.get(0).ventas());
+        ReporteDiaResponse deHoy = dias.get(1);
+        assertEquals(hoy, deHoy.fecha());
+        assertEquals(1, deHoy.ventas());
+        assertEquals(5_050, deHoy.vendido());
+        assertEquals(3_600, deHoy.costo());
+        assertEquals(1_450, deHoy.ganancia());
     }
 
     @Test

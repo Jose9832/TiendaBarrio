@@ -34,7 +34,6 @@ public class ProductoServiceImpl implements ProductoService {
         return respuesta(p);
     }
 
-    // shortcut: cualquier usuario puede cambiar precios; restringir al dueño cuando entre Spring Security.
     @Override
     @Transactional
     public ProductoResponse actualizar(UUID id, ProductoRequest request) {

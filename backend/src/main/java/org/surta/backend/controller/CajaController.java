@@ -3,6 +3,8 @@ package org.surta.backend.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 import org.surta.backend.dto.request.AbrirCajaRequest;
 import org.surta.backend.dto.request.CerrarCajaRequest;
@@ -18,12 +20,10 @@ public class CajaController {
 
     private final CajaService cajaService;
 
-    // shortcut: el usuario llega en el header X-Usuario-Id; tomarlo del JWT cuando entre Spring Security.
     @PostMapping("/abrir")
     @ResponseStatus(HttpStatus.CREATED)
-    public TurnoCajaResponse abrir(@RequestHeader("X-Usuario-Id") UUID usuarioId,
-                                   @Valid @RequestBody AbrirCajaRequest request) {
-        return cajaService.abrir(usuarioId, request);
+    public TurnoCajaResponse abrir(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody AbrirCajaRequest request) {
+        return cajaService.abrir(UUID.fromString(jwt.getSubject()), request);
     }
 
     @GetMapping("/actual")

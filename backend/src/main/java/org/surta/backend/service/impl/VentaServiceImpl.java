@@ -64,6 +64,7 @@ public class VentaServiceImpl implements VentaService {
             d.setProductoId(p.getId());
             d.setCantidad(l.cantidad());
             d.setPrecioUnitario(p.getPrecioVenta());
+            d.setCostoUnitario(p.getCosto());
             d.setSubtotal(sub);
             venta.agregarDetalle(d);
             subtotal += sub;
