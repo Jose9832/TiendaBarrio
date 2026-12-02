@@ -1,0 +1,48 @@
+package org.surta.backend.mapper;
+
+import org.surta.backend.domain.Categoria;
+import org.surta.backend.domain.Producto;
+import org.surta.backend.dto.request.ProductoRequest;
+import org.surta.backend.dto.response.ProductoResponse;
+
+import java.math.BigDecimal;
+
+public final class ProductoMapper {
+
+    private ProductoMapper() {}
+
+    /** La categoría la carga el servicio (puede ser null); el mapper no consulta la base. */
+    public static Producto toEntity(ProductoRequest r, Categoria categoria) {
+        Producto p = new Producto();
+        p.setId(r.id());
+        actualizar(p, r, categoria);
+        return p;
+    }
+
+    /** Copia los campos editables; no toca id, activo ni version. */
+    public static void actualizar(Producto p, ProductoRequest r, Categoria categoria) {
+        p.setNombre(r.nombre().trim());
+        p.setAlias(r.alias());
+        p.setCategoria(categoria);
+        p.setProveedorId(r.proveedorId());
+        p.setPrecioVenta(r.precioVenta());
+        p.setCosto(r.costo());
+        p.setStockMinimo(r.stockMinimo());
+        p.setUnidad(r.unidad());
+        p.setFavorito(r.favorito());
+    }
+
+    /** El stock viene de MovimientoInventarioRepository.stockActual. */
+    public static ProductoResponse toResponse(Producto p, BigDecimal stock) {
+        return new ProductoResponse(
+                p.getId(),
+                p.getNombre(),
+                p.getAlias(),
+                p.getCategoria() == null ? null : p.getCategoria().getId(),
+                p.getPrecioVenta(),
+                p.getUnidad(),
+                p.isFavorito(),
+                stock,
+                stock.compareTo(p.getStockMinimo()) <= 0);
+    }
+}
