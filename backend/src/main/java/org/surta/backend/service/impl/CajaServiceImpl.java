@@ -3,11 +3,15 @@ package org.surta.backend.service.impl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.surta.backend.domain.SalidaCaja;
 import org.surta.backend.domain.TurnoCaja;
 import org.surta.backend.dto.request.AbrirCajaRequest;
 import org.surta.backend.dto.request.CerrarCajaRequest;
+import org.surta.backend.dto.request.SalidaCajaRequest;
+import org.surta.backend.dto.response.SalidaCajaResponse;
 import org.surta.backend.dto.response.TurnoCajaResponse;
 import org.surta.backend.exception.ReglaNegocioException;
+import org.surta.backend.mapper.SalidaCajaMapper;
 import org.surta.backend.mapper.TurnoCajaMapper;
 import org.surta.backend.repository.MovimientoFiadoRepository;
 import org.surta.backend.repository.SalidaCajaRepository;
@@ -16,6 +20,7 @@ import org.surta.backend.repository.VentaRepository;
 import org.surta.backend.service.CajaService;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -43,17 +48,43 @@ public class CajaServiceImpl implements CajaService {
 
     @Override
     public TurnoCajaResponse actual() {
-        return TurnoCajaMapper.toResponse(turnoAbierto());
+        TurnoCaja t = turnoAbierto();
+        return TurnoCajaMapper.toResponse(t, efectivoEnCaja(t));
     }
 
     @Override
     @Transactional
     public TurnoCajaResponse cerrar(CerrarCajaRequest request) {
         TurnoCaja t = turnoAbierto();
-        long esperado = t.getBase() + ventas.efectivoCobradoEnTurno(t.getId())
-                + abonos.efectivoAbonadoDesde(t.getAbiertoEn()) - salidas.totalSalidas(t.getId());
-        t.cerrar(Instant.now(), esperado, request.efectivoContado());
+        t.cerrar(Instant.now(), efectivoEnCaja(t), request.efectivoContado());
         return TurnoCajaMapper.toResponse(t);
+    }
+
+    // shortcut: dos salidas al mismo tiempo podrían pasar juntas el efectivo disponible; bloquear el turno si eso llega a pasar.
+    @Override
+    @Transactional
+    public SalidaCajaResponse registrarSalida(UUID usuarioId, SalidaCajaRequest request) {
+        var existente = salidas.findById(request.id());
+        if (existente.isPresent()) return SalidaCajaMapper.toResponse(existente.get());
+
+        TurnoCaja t = turnoAbierto();
+        long disponible = efectivoEnCaja(t);
+        if (request.monto() > disponible)
+            throw new ReglaNegocioException("En la caja solo hay $" + disponible + "; no se pueden sacar $" + request.monto());
+        return SalidaCajaMapper.toResponse(salidas.save(new SalidaCaja(request.id(), t.getId(), usuarioId,
+                request.monto(), request.motivo().trim(), Instant.now())));
+    }
+
+    @Override
+    public List<SalidaCajaResponse> salidas() {
+        return salidas.findByTurnoCajaIdOrderByFechaDesc(turnoAbierto().getId()).stream()
+                .map(SalidaCajaMapper::toResponse).toList();
+    }
+
+    /** Lo que debería haber en el cajón: base + efectivo de ventas + abonos en efectivo − salidas. */
+    private long efectivoEnCaja(TurnoCaja t) {
+        return t.getBase() + ventas.efectivoCobradoEnTurno(t.getId())
+                + abonos.efectivoAbonadoDesde(t.getAbiertoEn()) - salidas.totalSalidas(t.getId());
     }
 
     private TurnoCaja turnoAbierto() {
