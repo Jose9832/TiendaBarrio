@@ -5,7 +5,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -19,14 +21,17 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.util.List;
 
 /**
- * API sin sesión: el login entrega un JWT firmado con HMAC (HS256) y todo lo demás lo exige.
  * El rol viaja en el claim "rol" y se convierte en ROLE_DUENO / ROLE_CAJERO para @PreAuthorize.
  */
 @Slf4j
@@ -37,6 +42,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http
+                .cors(Customizer.withDefaults()) // usa corsConfigurationSource(); responde el preflight antes de exigir token
                 .csrf(c -> c.disable()) // sin cookies: el token va en el header Authorization
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
@@ -44,6 +50,22 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(rolDesdeClaim())))
                 .build();
+    }
+
+    /**
+     * Orígenes del frontend que pueden llamar a la API (por defecto el servidor de desarrollo de Vite).
+     * Sin credenciales: el token viaja en Authorization, no en cookies.
+     */
+    @Bean
+    CorsConfigurationSource corsConfigurationSource(@Value("${pos.cors.origenes:http://localhost:5173}") List<String> origenes) {
+        var config = new CorsConfiguration();
+        config.setAllowedOrigins(origenes);
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        config.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
+        config.setMaxAge(3600L); // el navegador recuerda el preflight una hora
+        var source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/**", config);
+        return source;
     }
 
     private static JwtAuthenticationConverter rolDesdeClaim() {
