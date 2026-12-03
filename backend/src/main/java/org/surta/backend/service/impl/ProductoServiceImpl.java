@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.surta.backend.domain.Categoria;
 import org.surta.backend.domain.Producto;
 import org.surta.backend.dto.request.ProductoRequest;
+import org.surta.backend.dto.response.ProductoFichaResponse;
 import org.surta.backend.dto.response.ProductoResponse;
 import org.surta.backend.exception.RecursoNoEncontradoException;
 import org.surta.backend.exception.ReglaNegocioException;
@@ -63,6 +64,18 @@ public class ProductoServiceImpl implements ProductoService {
                 ? productos.findByFavoritoTrueAndActivoTrueOrderByNombre()
                 : productos.buscar(texto.trim());
         return lista.stream().map(this::respuesta).toList();
+    }
+
+    @Override
+    public List<ProductoResponse> catalogo() {
+        return productos.findByActivoTrueOrderByNombre().stream().map(this::respuesta).toList();
+    }
+
+    @Override
+    public List<ProductoFichaResponse> fichas() {
+        return productos.findByActivoTrueOrderByNombre().stream()
+                .map(p -> ProductoMapper.toFicha(p, movimientos.stockActual(p.getId())))
+                .toList();
     }
 
     private Producto buscarEntidad(UUID id) {

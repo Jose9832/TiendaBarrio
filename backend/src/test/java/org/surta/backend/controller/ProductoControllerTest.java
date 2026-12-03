@@ -69,4 +69,31 @@ class ProductoControllerTest extends ApiTest {
     void producto_inexistente_responde_404() throws Exception {
         enviar(get("/api/productos/" + UUID.randomUUID()), cajero).andExpect(status().isNotFound());
     }
+
+    @Test
+    void catalogo_trae_todos_los_activos_no_solo_favoritos() throws Exception {
+        UUID favorito = producto("Pan", 500, 300); // productoRequest lo crea como favorito
+        UUID normal = UUID.randomUUID();
+        enviar(post("/api/productos"), dueno, """
+                {"id":"%s","nombre":"Arroz","precioVenta":2400,"costo":1900,
+                 "stockMinimo":5,"unidad":"UND","favorito":false}""".formatted(normal)).andExpect(status().isCreated());
+
+        enviar(get("/api/productos/catalogo"), cajero)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(favorito)).exists())
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(normal)).exists())
+                .andExpect(jsonPath("$[0].costo").doesNotExist());
+    }
+
+    @Test
+    void fichas_traen_costo_minimo_y_proveedor_solo_para_el_dueno() throws Exception {
+        UUID id = UUID.randomUUID();
+        enviar(post("/api/productos"), dueno, json(id, 500)).andExpect(status().isCreated());
+
+        enviar(get("/api/productos/fichas"), dueno)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '%s')].costo".formatted(id)).value(300))
+                .andExpect(jsonPath("$[?(@.id == '%s')].stockMinimo".formatted(id)).value(0));
+        enviar(get("/api/productos/fichas"), cajero).andExpect(status().isForbidden());
+    }
 }

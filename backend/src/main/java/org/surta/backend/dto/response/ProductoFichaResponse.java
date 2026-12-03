@@ -1,0 +1,26 @@
+package org.surta.backend.dto.response;
+
+import org.surta.backend.domain.UnidadMedida;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+/**
+ * Producto completo para el dueño: lo que necesita la pantalla de inventario para mostrar
+ * márgenes y para editar sin perder datos (ProductoResponse no trae costo, mínimo ni proveedor).
+ */
+public record ProductoFichaResponse(
+        UUID id,
+        String nombre,
+        String alias,
+        UUID categoriaId,
+        UUID proveedorId,
+        long precioVenta,
+        long costo,
+        BigDecimal stockMinimo,
+        UnidadMedida unidad,
+        boolean favorito,
+        boolean precioLibre,
+        BigDecimal stock,
+        boolean seEstaAcabando
+) {}

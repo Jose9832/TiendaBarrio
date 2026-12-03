@@ -11,6 +11,8 @@ import java.util.UUID;
 public record VentaResponse(
         UUID id,
         Instant fecha,
+        /** Quién hizo la venta. */
+        UUID usuarioId,
         UUID clienteId,
         long subtotal,
         long redondeo,
@@ -19,6 +21,7 @@ public record VentaResponse(
         long cambio,
         EstadoVenta estado,
         String motivoAnulacion,
+        Instant anuladaEn,
         List<Detalle> detalles,
         List<PagoResponse> pagos
 ) {

@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.surta.backend.dto.request.ProductoRequest;
+import org.surta.backend.dto.response.ProductoFichaResponse;
 import org.surta.backend.dto.response.ProductoResponse;
 import org.surta.backend.exception.ReglaNegocioException;
 import org.surta.backend.service.ProductoService;
@@ -24,6 +25,19 @@ public class ProductoController {
     @GetMapping
     public List<ProductoResponse> buscar(@RequestParam(required = false) String q) {
         return productoService.buscar(q);
+    }
+
+    /** Catálogo completo para la caja y el inventario. */
+    @GetMapping("/catalogo")
+    public List<ProductoResponse> catalogo() {
+        return productoService.catalogo();
+    }
+
+    /** Con costo, mínimo y proveedor: para editar sin perder datos y ver márgenes. */
+    @GetMapping("/fichas")
+    @PreAuthorize("hasRole('DUENO')")
+    public List<ProductoFichaResponse> fichas() {
+        return productoService.fichas();
     }
 
     @GetMapping("/{id}")

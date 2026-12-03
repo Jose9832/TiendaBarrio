@@ -1,6 +1,7 @@
 package org.surta.backend.service;
 
 import org.surta.backend.dto.request.ProductoRequest;
+import org.surta.backend.dto.response.ProductoFichaResponse;
 import org.surta.backend.dto.response.ProductoResponse;
 
 import java.util.List;
@@ -17,4 +18,10 @@ public interface ProductoService {
 
     /** Por nombre o alias; sin texto devuelve los favoritos. */
     List<ProductoResponse> buscar(String texto);
+
+    /** Todos los productos activos, ordenados por nombre (catálogo de la caja). */
+    List<ProductoResponse> catalogo();
+
+    /** Todos los productos activos con costo, mínimo y proveedor (solo dueño). */
+    List<ProductoFichaResponse> fichas();
 }
