@@ -1,0 +1,341 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../api/api";
+import type { Producto, ProductoFicha, Proveedor } from "../api/types";
+import { cantidad, cop, fechaHora, margen, normalizar, UNIDAD, uuid } from "../lib/format";
+import { useAccion, useCatalogo, useFichas, useProveedores } from "../lib/queries";
+import { useEsDueno } from "../store/sesion";
+import { abrirModal, avisar, cerrarModal } from "../store/ui";
+import { Cargando, Segmentos, Vacio } from "../ui/Comunes";
+import { Icono } from "../ui/Icono";
+
+type Sub = "productos" | "pedido" | "proveedores";
+type Filtro = "todos" | "acaban" | "sinmov";
+const DIAS_SIN_MOV = 30;
+
+export default function Inventario() {
+  const dueno = useEsDueno();
+  const [sub, setSub] = useState<Sub>("productos");
+  const { productos } = useCatalogo();
+  const fichas = useFichas().data;
+  const acaban = productos.filter((p) => p.seEstaAcabando);
+  const valor = (fichas ?? []).filter((p) => !p.precioLibre).reduce((s, p) => s + Math.max(0, p.stock) * p.costo, 0);
+  const subs: [Sub, string][] = [["productos", "Productos"], ["pedido", `Pedido sugerido${acaban.length ? ` (${acaban.length})` : ""}`], ["proveedores", "Proveedores"]];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-stone-900">Inventario</h1>
+          <p className="text-sm text-stone-500">{productos.length} productos{dueno ? ` · Mercancía a costo: ${cop(valor)}` : " · Solo consulta (el dueño cambia precios y registra entradas)"}</p>
+        </div>
+        {dueno && (
+          <div className="grid grid-cols-2 gap-2 sm:flex">
+            <button type="button" onClick={() => abrirEntrada()} className="boton-secundario">Entrada de mercancía</button>
+            <button type="button" onClick={() => abrirProducto(null)} className="boton-primario">Nuevo producto</button>
+          </div>
+        )}
+      </div>
+
+      {acaban.length > 0 && (
+        <button type="button" onClick={() => setSub(dueno ? "pedido" : "productos")} className="flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-left text-amber-900 hover:bg-amber-100">
+          <strong className="shrink-0">{acaban.length === 1 ? "1 producto se está acabando" : `${acaban.length} productos se están acabando`}:</strong>
+          <span className="truncate">{acaban.slice(0, 4).map((p) => p.nombre).join(", ")}{acaban.length > 4 ? "…" : ""}</span>
+        </button>
+      )}
+
+      {dueno && (
+        <div className="flex gap-1 overflow-x-auto border-b border-stone-300">
+          {subs.map(([id, t]) => <button key={id} type="button" onClick={() => setSub(id)} className={`-mb-px cursor-pointer border-b-2 px-4 py-2.5 font-semibold whitespace-nowrap ${sub === id ? "border-zinc-900 text-zinc-900" : "border-transparent text-stone-500 hover:text-stone-800"}`}>{t}</button>)}
+        </div>
+      )}
+
+      {sub === "pedido" && dueno ? <Pedido /> : sub === "proveedores" && dueno ? <Proveedores /> : <Productos />}
+    </div>
+  );
+}
+
+function Productos() {
+  const dueno = useEsDueno();
+  const [buscar, setBuscar] = useState("");
+  const [filtro, setFiltro] = useState<Filtro>("todos");
+  const { productos, isLoading } = useCatalogo();
+  const fichas = useFichas().data;
+  const proveedores = useProveedores().data ?? [];
+  const sinMov = useQuery({ queryKey: ["sinMovimiento"], queryFn: () => api.sinMovimiento(DIAS_SIN_MOV), enabled: dueno }).data ?? [];
+  const t = normalizar(buscar);
+  const filas: (Producto & Partial<ProductoFicha>)[] = (dueno && fichas ? fichas : productos)
+    .filter((p) => !t || normalizar(p.nombre).includes(t) || normalizar(p.alias).includes(t))
+    .filter((p) => filtro !== "acaban" || p.seEstaAcabando);
+  const opciones: [Filtro, string][] = [["todos", "Todos"], ["acaban", `Se acaban (${productos.filter((p) => p.seEstaAcabando).length})`], ...(dueno ? [["sinmov", `Sin movimiento (${sinMov.length})`] as [Filtro, string]] : [])];
+
+  if (isLoading) return <Cargando />;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center">
+        <input type="search" aria-label="Buscar producto" className="campo h-12 flex-1 rounded-2xl text-base" placeholder="Buscar por nombre o alias…" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
+        <Segmentos opciones={opciones} valor={filtro} cambiar={setFiltro} />
+      </div>
+
+      {filtro === "sinmov" ? (
+        sinMov.length === 0 ? <Vacio titulo={`Todo se ha vendido en los últimos ${DIAS_SIN_MOV} días`} /> : (
+          <div className="tarjeta overflow-hidden">
+            <p className="px-4 pt-4 text-xs text-stone-500">Productos con stock que no se venden hace {DIAS_SIN_MOV} días o más. «Plata quieta» = stock × costo.</p>
+            <table className="mt-2 w-full text-left">
+              <thead className="border-b border-stone-200 bg-stone-50 text-xs font-semibold text-stone-500 uppercase"><tr><th className="px-4 py-3">Producto</th><th className="px-4 py-3 text-right">Hay</th><th className="px-4 py-3">Última venta</th><th className="px-4 py-3 text-right">Plata quieta</th></tr></thead>
+              <tbody className="divide-y divide-stone-100">
+                {sinMov.filter((x) => !t || normalizar(x.nombre).includes(t)).map((x) => (
+                  <tr key={x.productoId}><td className="px-4 py-2.5 font-semibold">{x.nombre}</td><td className="px-4 py-2.5 text-right tabular-nums">{cantidad(x.stock)}</td><td className="px-4 py-2.5 text-sm text-stone-600">{x.ultimaVenta ? fechaHora(x.ultimaVenta) : "Nunca"}</td><td className="px-4 py-2.5 text-right font-bold tabular-nums">{cop(x.costoInmovilizado)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
+      ) : filas.length === 0 ? <Vacio titulo="No hay productos en este filtro" /> : (
+        <>
+          <div className="tarjeta hidden overflow-hidden md:block">
+            <table className="w-full text-left">
+              <thead className="border-b border-stone-200 bg-stone-50 text-xs font-semibold tracking-wide text-stone-500 uppercase">
+                <tr><th className="px-4 py-3">Producto</th>{dueno && <th className="px-4 py-3">Proveedor</th>}<th className="px-4 py-3 text-right">Precio</th>
+                  {dueno && <><th className="px-4 py-3 text-right">Costo</th><th className="px-4 py-3 text-right">Margen</th></>}
+                  <th className="px-4 py-3 text-right">Hay</th>{dueno && <th className="px-4 py-3" />}</tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {filas.map((p) => (
+                  <tr key={p.id} className="hover:bg-stone-50">
+                    <td className="px-4 py-2"><p className="font-semibold">{p.nombre} {p.favorito && <span className="text-amber-500" title="Favorito">★</span>}</p>{p.alias && <p className="text-xs text-stone-400">{p.alias}</p>}</td>
+                    {dueno && <td className="px-4 py-2 text-sm text-stone-600">{proveedores.find((x) => x.id === p.proveedorId)?.nombre ?? "—"}</td>}
+                    <td className="px-4 py-2 text-right font-semibold tabular-nums"><Precio p={p} /></td>
+                    {dueno && <>
+                      <td className="px-4 py-2 text-right text-stone-600 tabular-nums">{p.precioLibre ? "—" : cop(p.costo)}</td>
+                      <td className={`px-4 py-2 text-right text-sm tabular-nums ${margen(p.precioVenta, p.costo ?? 0) < 0 ? "font-bold text-red-600" : "text-stone-600"}`}>{p.precioLibre ? "—" : `${margen(p.precioVenta, p.costo ?? 0)} %`}</td>
+                    </>}
+                    <td className="px-4 py-2 text-right"><Stock p={p} /></td>
+                    {dueno && <td className="px-2 py-1 text-right"><BotonEditar p={p as ProductoFicha} /></td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="space-y-2 md:hidden">
+            {filas.map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4">
+                <div className="min-w-0"><p className="font-semibold">{p.nombre}</p><p className="text-sm text-stone-500"><Precio p={p} />{dueno && !p.precioLibre ? ` · costo ${cop(p.costo)}` : ""}</p></div>
+                <div className="flex items-center gap-1"><Stock p={p} />{dueno && <BotonEditar p={p as ProductoFicha} />}</div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+const Precio = ({ p }: { p: Producto }) => p.precioLibre ? <span className="font-normal text-stone-500">Libre</span> : <>{cop(p.precioVenta)}{p.unidad === "LB" && <span className="text-xs font-normal text-stone-500">/lb</span>}</>;
+const Stock = ({ p }: { p: Producto }) => p.precioLibre ? <span className="text-xs font-semibold text-stone-400">no lleva</span>
+  : <span className={`inline-block rounded-lg px-2 py-0.5 font-bold tabular-nums ${p.stock <= 0 ? "bg-red-100 text-red-700" : p.seEstaAcabando ? "bg-amber-100 text-amber-800" : "text-stone-900"}`}>{cantidad(p.stock)} <span className="text-xs font-medium">{UNIDAD[p.unidad]}</span></span>;
+const BotonEditar = ({ p }: { p: ProductoFicha }) => (
+  <button type="button" title="Editar" aria-label={`Editar ${p.nombre}`} onClick={() => abrirProducto(p)} className="inline-flex size-10 cursor-pointer items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-stone-900"><Icono nombre="editar" /></button>
+);
+
+// ---------------- Producto ----------------
+function abrirProducto(p: ProductoFicha | null) {
+  abrirModal({
+    titulo: p ? "Editar producto" : "Nuevo producto",
+    subtitulo: p ? "Cambiar el precio no afecta ventas pasadas: el precio y el costo se copian en cada venta" : "El stock entra con una entrada de mercancía",
+    contenido: <FormProducto p={p} />
+  });
+}
+
+function FormProducto({ p }: { p: ProductoFicha | null }) {
+  const proveedores = useProveedores().data ?? [];
+  const [f, setF] = useState({
+    nombre: p?.nombre ?? "", alias: p?.alias ?? "", precioLibre: p?.precioLibre ?? false, unidad: p?.unidad ?? "UND",
+    proveedorId: p?.proveedorId ?? "", precioVenta: String(p?.precioVenta ?? ""), costo: String(p?.costo ?? 0),
+    stockMinimo: String(p?.stockMinimo ?? 5), favorito: p?.favorito ?? false
+  });
+  const bloqueaLibre = !!p && !p.precioLibre && p.stock !== 0;
+  const guardar = useAccion((nuevo: boolean) => {
+    const req = {
+      id: p?.id ?? uuid(), nombre: f.nombre.trim(), alias: f.alias.trim() || null, categoriaId: p?.categoriaId ?? null,
+      proveedorId: f.precioLibre ? null : f.proveedorId || null, precioLibre: f.precioLibre,
+      unidad: (f.precioLibre ? "UND" : f.unidad) as ProductoFicha["unidad"],
+      precioVenta: f.precioLibre ? 0 : Math.round(Number(f.precioVenta) || 0), costo: f.precioLibre ? 0 : Math.round(Number(f.costo) || 0),
+      stockMinimo: f.precioLibre ? 0 : Number(f.stockMinimo) || 0, favorito: f.favorito
+    };
+    return nuevo ? api.crearProducto(req) : api.editarProducto(req);
+  }, { ok: (r, nuevo) => { cerrarModal(); avisar(`«${r.nombre}» guardado`); if (nuevo && !r.precioLibre) setTimeout(() => avisar("Registre una entrada de mercancía para cargarle stock"), 400); } });
+
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); guardar.mutate(!p); }} className="space-y-4">
+      <div><label className="etiqueta" htmlFor="pf-n">Nombre *</label><input id="pf-n" required maxLength={120} className="campo" placeholder="Ej: Arroz Diana 500 g" value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} /></div>
+      <div><label className="etiqueta" htmlFor="pf-a">Alias (como lo pide el barrio)</label><input id="pf-a" maxLength={200} className="campo" placeholder="Ej: pola, cerveza" value={f.alias} onChange={(e) => setF({ ...f, alias: e.target.value })} /></div>
+      <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-xl border border-stone-200 p-3">
+        <input type="checkbox" className="mt-0.5 size-5 accent-zinc-900" checked={f.precioLibre} disabled={bloqueaLibre} onChange={(e) => setF({ ...f, precioLibre: e.target.checked })} />
+        <span className="text-sm"><span className="font-medium">Precio libre</span> <span className="text-stone-500">(como «Varios»: el precio se escribe al vender y no lleva inventario)</span>
+          {bloqueaLibre && <span className="mt-0.5 block text-xs text-amber-700">No disponible: tiene {cantidad(p!.stock)} en inventario.</span>}</span>
+      </label>
+      {!f.precioLibre && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div><label className="etiqueta" htmlFor="pf-u">Se vende por</label>
+              <select id="pf-u" className="campo" value={f.unidad} onChange={(e) => setF({ ...f, unidad: e.target.value as ProductoFicha["unidad"] })}><option value="UND">Unidad</option><option value="LB">Libra</option></select></div>
+            <div><label className="etiqueta" htmlFor="pf-p">Proveedor</label>
+              <select id="pf-p" className="campo" value={f.proveedorId} onChange={(e) => setF({ ...f, proveedorId: e.target.value })}>
+                <option value="">Sin proveedor</option>
+                {proveedores.filter((x) => x.activo || x.id === f.proveedorId).map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+              </select></div>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div><label className="etiqueta" htmlFor="pf-pv">Precio *</label><input id="pf-pv" type="number" min={0} step={1} required className="campo tabular-nums" value={f.precioVenta} onChange={(e) => setF({ ...f, precioVenta: e.target.value })} /></div>
+            <div><label className="etiqueta" htmlFor="pf-c">Costo</label><input id="pf-c" type="number" min={0} step={1} className="campo tabular-nums" value={f.costo} onChange={(e) => setF({ ...f, costo: e.target.value })} /></div>
+            <div><label className="etiqueta" htmlFor="pf-m">Avisar con</label><input id="pf-m" type="number" min={0} step="any" className="campo tabular-nums" value={f.stockMinimo} onChange={(e) => setF({ ...f, stockMinimo: e.target.value })} /></div>
+          </div>
+        </div>
+      )}
+      <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-stone-200 p-3">
+        <input type="checkbox" className="size-5 accent-zinc-900" checked={f.favorito} onChange={(e) => setF({ ...f, favorito: e.target.checked })} /><span className="text-sm font-medium">Favorito (aparece arriba en la caja)</span>
+      </label>
+      <div className="flex gap-3 pt-2"><button type="button" onClick={cerrarModal} className="boton-secundario flex-1">Cancelar</button><button type="submit" disabled={guardar.isPending} className="boton-primario flex-1">Guardar</button></div>
+    </form>
+  );
+}
+
+// ---------------- Entrada de mercancía ----------------
+type ItemEntrada = { productoId: string; cantidad: string; costoUnitario: string };
+function abrirEntrada(proveedorId: string | null = null, items: ItemEntrada[] = []) {
+  abrirModal({ titulo: "Entrada de mercancía", subtitulo: "Lo que llegó. El costo de cada producto queda actualizado con el de esta compra.", ancho: "max-w-3xl", contenido: <FormEntrada proveedorInicial={proveedorId} itemsIniciales={items} /> });
+}
+
+function FormEntrada({ proveedorInicial, itemsIniciales }: { proveedorInicial: string | null; itemsIniciales: ItemEntrada[] }) {
+  const fichas = useFichas().data ?? [];
+  const proveedores = useProveedores().data ?? [];
+  const conStock = fichas.filter((p) => !p.precioLibre);
+  const [id] = useState(uuid); // si se reintenta, el backend no duplica la entrada
+  const [proveedorId, setProveedorId] = useState(proveedorInicial ?? "");
+  const [nota, setNota] = useState("");
+  const [items, setItems] = useState<ItemEntrada[]>(itemsIniciales);
+  const [elegido, setElegido] = useState("");
+  const total = items.reduce((s, i) => s + Math.round((Number(i.cantidad) || 0) * (Number(i.costoUnitario) || 0)), 0);
+  const nombre = (pid: string) => fichas.find((p) => p.id === pid)?.nombre ?? "Producto";
+  const registrar = useAccion(() => api.entrada({
+    id, proveedorId: proveedorId || null, nota: nota.trim() || null,
+    items: items.filter((i) => Number(i.cantidad) > 0).map((i) => ({ productoId: i.productoId, cantidad: Number(i.cantidad), costoUnitario: Math.round(Number(i.costoUnitario) || 0) }))
+  }), { ok: (r) => { cerrarModal(); avisar(`Entrada registrada por ${cop(r.costoTotal)}`); } });
+
+  function agregar() {
+    const p = conStock.find((x) => x.id === (elegido || conStock[0]?.id));
+    if (!p) return;
+    const i = items.findIndex((x) => x.productoId === p.id);
+    if (i >= 0) setItems(items.map((x, j) => (j === i ? { ...x, cantidad: String((Number(x.cantidad) || 0) + 1) } : x)));
+    else setItems([...items, { productoId: p.id, cantidad: "1", costoUnitario: String(p.costo) }]);
+  }
+  const cambiar = (i: number, campo: "cantidad" | "costoUnitario", v: string) => setItems(items.map((x, j) => (j === i ? { ...x, [campo]: v } : x)));
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div><label className="mb-1 block text-xs font-semibold text-stone-600" htmlFor="en-p">Proveedor</label>
+          <select id="en-p" className="campo" value={proveedorId} onChange={(e) => setProveedorId(e.target.value)}><option value="">Sin proveedor</option>{proveedores.filter((p) => p.activo).map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></div>
+        <div><label className="mb-1 block text-xs font-semibold text-stone-600" htmlFor="en-n">Nota</label>
+          <input id="en-n" maxLength={500} className="campo" placeholder="Ej: factura 1234, pagada al camión" value={nota} onChange={(e) => setNota(e.target.value)} /></div>
+      </div>
+      <div className="flex gap-2">
+        <select aria-label="Producto" className="campo flex-1" value={elegido} onChange={(e) => setElegido(e.target.value)}>
+          {conStock.map((p) => <option key={p.id} value={p.id}>{p.nombre} (costo {cop(p.costo)})</option>)}
+        </select>
+        <button type="button" onClick={agregar} className="boton-primario shrink-0">+ Agregar</button>
+      </div>
+      {items.length ? (
+        <div className="divide-y divide-stone-200 rounded-2xl border border-stone-200">
+          <div className="grid grid-cols-12 gap-2 px-3 py-2 text-[11px] font-semibold text-stone-500 uppercase"><span className="col-span-5">Producto</span><span className="col-span-2 text-center">Cantidad</span><span className="col-span-3 text-right">Costo unit.</span><span className="col-span-2" /></div>
+          {items.map((it, i) => (
+            <div key={it.productoId} className="grid grid-cols-12 items-center gap-2 p-3 text-sm">
+              <span className="col-span-5 truncate font-semibold">{nombre(it.productoId)}</span>
+              <input aria-label="Cantidad" type="number" min={0.001} step="any" className="campo col-span-2 py-1.5 text-center tabular-nums" value={it.cantidad} onChange={(e) => cambiar(i, "cantidad", e.target.value)} />
+              <input aria-label="Costo unitario" type="number" min={0} step={1} className="campo col-span-3 py-1.5 text-right tabular-nums" value={it.costoUnitario} onChange={(e) => cambiar(i, "costoUnitario", e.target.value)} />
+              <button type="button" onClick={() => setItems(items.filter((_, j) => j !== i))} className="col-span-2 cursor-pointer text-xs font-semibold text-red-600 hover:underline">Quitar</button>
+            </div>
+          ))}
+        </div>
+      ) : <p className="rounded-2xl border border-dashed border-stone-200 py-6 text-center text-sm text-stone-400">Agregue los productos que llegaron.</p>}
+      <div className="flex items-center justify-between border-t border-stone-200 pt-2">
+        <span className="text-sm font-semibold text-stone-600">Total: <strong className="text-xl text-stone-900 tabular-nums">{cop(total)}</strong></span>
+        <div className="flex gap-2"><button type="button" onClick={cerrarModal} className="boton-secundario">Cancelar</button>
+          <button type="button" disabled={!items.length || registrar.isPending} onClick={() => registrar.mutate(undefined)} className="boton-primario">Registrar entrada</button></div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------- Pedido sugerido ----------------
+function Pedido() {
+  const pedido = useQuery({ queryKey: ["pedido"], queryFn: api.pedidoSugerido });
+  const unidad = new Map(useCatalogo().productos.map((p) => [p.id, UNIDAD[p.unidad]]));
+  if (pedido.isLoading) return <Cargando />;
+  if (!pedido.data?.length) return <Vacio titulo="Nada por pedir: ningún producto está en el mínimo" />;
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-stone-500">Se sugiere pedir hasta tener el doble del mínimo, o lo que se vendió en los últimos días si fue más.</p>
+      {pedido.data.map((g) => (
+        <div key={g.proveedorId ?? "sin"} className="tarjeta space-y-2 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div><p className="font-bold text-stone-900">{g.proveedor}</p><p className="text-xs text-stone-500">{g.telefono ? `${g.telefono} · ` : ""}Costo estimado {cop(g.costoEstimado)}</p></div>
+            <button type="button" onClick={() => abrirEntrada(g.proveedorId, g.items.map((i) => ({ productoId: i.productoId, cantidad: String(i.sugerido), costoUnitario: String(i.costoUnitario) })))} className="boton-secundario min-h-10 text-xs">Cuando llegue: registrar entrada</button>
+          </div>
+          <div className="divide-y divide-stone-100 text-sm">
+            {g.items.map((i) => (
+              <div key={i.productoId} className="flex justify-between gap-3 py-1.5">
+                <span>{i.nombre} <span className="text-xs text-stone-500">(hay {cantidad(i.stock)}, mínimo {cantidad(i.stockMinimo)}, vendió {cantidad(i.vendidoReciente)})</span></span>
+                <span className="shrink-0 font-bold tabular-nums">Pedir {cantidad(i.sugerido)} {unidad.get(i.productoId) ?? ""}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------------- Proveedores ----------------
+function Proveedores() {
+  const lista = useProveedores();
+  const fichas = useFichas().data ?? [];
+  if (lista.isLoading) return <Cargando />;
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-end"><button type="button" onClick={() => abrirProveedor(null)} className="boton-primario">Nuevo proveedor</button></div>
+      {(lista.data ?? []).length === 0 ? <Vacio titulo="Aún no hay proveedores" /> : (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {(lista.data ?? []).map((p) => (
+            <div key={p.id} className={`tarjeta flex items-start justify-between gap-3 p-4 ${p.activo ? "" : "opacity-60"}`}>
+              <div className="min-w-0"><p className="font-bold text-stone-900">{p.nombre} {!p.activo && <span className="chip ml-1 bg-stone-200 text-[11px]">Inactivo</span>}</p>
+                <p className="text-sm text-stone-500">{p.telefono || "Sin teléfono"}{p.direccion ? ` · ${p.direccion}` : ""}</p>
+                <p className="mt-1 text-xs text-stone-400">{fichas.filter((x) => x.proveedorId === p.id).length} producto(s)</p></div>
+              <button type="button" onClick={() => abrirProveedor(p)} className="boton-secundario min-h-10 text-sm">Editar</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function abrirProveedor(p: Proveedor | null) {
+  abrirModal({ titulo: p ? "Editar proveedor" : "Nuevo proveedor", ancho: "max-w-md", contenido: <FormProveedor p={p} /> });
+}
+function FormProveedor({ p }: { p: Proveedor | null }) {
+  const [f, setF] = useState<Proveedor>(p ?? { id: uuid(), nombre: "", telefono: "", direccion: "", activo: true });
+  const guardar = useAccion((x: Proveedor) => (p ? api.editarProveedor(x) : api.crearProveedor(x)), { ok: (r) => { cerrarModal(); avisar(`${r.nombre} guardado`); } });
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); guardar.mutate({ ...f, nombre: f.nombre.trim(), telefono: f.telefono?.trim() || null, direccion: f.direccion?.trim() || null }); }} className="space-y-4">
+      <div><label className="etiqueta" htmlFor="pv-n">Nombre *</label><input id="pv-n" required maxLength={120} className="campo" value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} /></div>
+      <div className="grid grid-cols-2 gap-3">
+        <div><label className="etiqueta" htmlFor="pv-t">Teléfono</label><input id="pv-t" maxLength={30} className="campo tabular-nums" value={f.telefono ?? ""} onChange={(e) => setF({ ...f, telefono: e.target.value })} /></div>
+        <div><label className="etiqueta" htmlFor="pv-d">Dirección</label><input id="pv-d" maxLength={300} className="campo" value={f.direccion ?? ""} onChange={(e) => setF({ ...f, direccion: e.target.value })} /></div>
+      </div>
+      <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-stone-200 p-3"><input type="checkbox" className="size-5 accent-zinc-900" checked={f.activo} onChange={(e) => setF({ ...f, activo: e.target.checked })} /><span className="text-sm font-medium">Activo</span></label>
+      <div className="flex gap-3 pt-2"><button type="button" onClick={cerrarModal} className="boton-secundario flex-1">Cancelar</button><button type="submit" disabled={guardar.isPending} className="boton-primario flex-1">Guardar</button></div>
+    </form>
+  );
+}
