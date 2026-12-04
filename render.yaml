@@ -1,12 +1,6 @@
-# Blueprint de Render: crea la base PostgreSQL y el backend (Spring Boot en Docker).
-# En Render: New > Blueprint > elegir este repo. Pedirá los valores marcados con sync: false.
-
-databases:
-  - name: tiendabarrio-db
-    plan: free            # gratis: 1 GB y vence a los 30 días (luego hay que pasarla a un plan pago o migrar)
-    region: virginia
-    databaseName: pos
-    user: pos
+# Blueprint de Render: crea el backend (Spring Boot en Docker).
+# La base PostgreSQL va aparte (Neon, gratis y sin vencimiento), porque Render solo permite
+# una base gratis por cuenta. En Render: New > Blueprint > elegir este repo; pedirá los valores sync: false.
 
 services:
   - type: web
@@ -20,16 +14,12 @@ services:
       paths:
         - backend/**      # cambios solo del frontend no redespliegan el backend
     envVars:
-      - key: DB_HOST
-        fromDatabase: { name: tiendabarrio-db, property: host }
-      - key: DB_PORT
-        fromDatabase: { name: tiendabarrio-db, property: port }
-      - key: DB_NAME
-        fromDatabase: { name: tiendabarrio-db, property: database }
+      - key: SPRING_DATASOURCE_URL       # jdbc:postgresql://<host>/<base>?sslmode=require
+        sync: false
       - key: SPRING_DATASOURCE_USERNAME
-        fromDatabase: { name: tiendabarrio-db, property: user }
+        sync: false
       - key: SPRING_DATASOURCE_PASSWORD
-        fromDatabase: { name: tiendabarrio-db, property: password }
+        sync: false
       - key: POS_JWT_SECRET
         generateValue: true
       - key: POS_DUENO_USUARIO      # usuario del primer dueño (solo se crea si la base está vacía)

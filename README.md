@@ -156,9 +156,11 @@ Estilo minimalista: tarjetas planas, fuente Figtree, números tabulares, zonas t
 
 ## Publicar en internet (Render + Vercel)
 
-**Backend y base de datos en Render** (usa `render.yaml` y `backend/Dockerfile`):
+**Base de datos en Neon** (gratis y sin vencimiento; Render solo permite una base gratis por cuenta): crear el proyecto en neon.tech y copiar host, base, usuario y clave.
+
+**Backend en Render** (usa `render.yaml` y `backend/Dockerfile`):
 1. En Render: **New → Blueprint**, conectar GitHub y elegir este repo y la rama.
-2. Llenar `POS_DUENO_USUARIO`, `POS_DUENO_PASSWORD` (mínimo 8 caracteres) y, por ahora, `POS_CORS_ORIGENES=http://localhost:5173`.
+2. Llenar `SPRING_DATASOURCE_URL` (`jdbc:postgresql://<host>/<base>?sslmode=require`), `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`, `POS_DUENO_USUARIO`, `POS_DUENO_PASSWORD` (mínimo 8 caracteres) y, por ahora, `POS_CORS_ORIGENES=http://localhost:5173`.
 3. Al terminar, la API queda en `https://tiendabarrio-api.onrender.com` (o el nombre que asigne Render).
 
 **Frontend en Vercel:**
@@ -166,4 +168,4 @@ Estilo minimalista: tarjetas planas, fuente Figtree, números tabulares, zonas t
 2. Variable de entorno `VITE_API_URL` = la dirección de Render, sin `/` al final.
 3. Al publicar, copiar la dirección de Vercel y ponerla en `POS_CORS_ORIGENES` en Render (guardar reinicia el servicio).
 
-Limitaciones del plan gratis: el backend se duerme tras 15 min sin uso (el primer ingreso tarda cerca de un minuto) y la base gratis de Render vence a los 30 días. Para la tienda en uso real hay que pasar a un plan pago o a otra base (p. ej. Neon) cambiando `SPRING_DATASOURCE_URL`.
+Limitaciones del plan gratis: el backend se duerme tras 15 min sin uso (el primer ingreso tarda cerca de un minuto). Para la tienda en uso real conviene un plan pago sin esa espera.
