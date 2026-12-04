@@ -97,6 +97,8 @@ Flyway aplica las migraciones al arrancar. La configuración va por variables de
 | `POS_PG_DUMP` | Ruta de `pg_dump` si no está en el PATH, p. ej. `C:\Program Files\PostgreSQL\17\bin\pg_dump.exe` | Para el respaldo |
 | `POS_RESPALDO_DIR` | Carpeta de los respaldos (por defecto `respaldos/`). Mejor una carpeta sincronizada (OneDrive, Google Drive) | No |
 | `POS_CORS_ORIGENES` | Orígenes del frontend, separados por coma (por defecto `http://localhost:5173`) | No |
+| `POS_RESPALDO_CRON` | Hora del respaldo automático (por defecto `0 0 22 * * *`); `-` lo apaga | No |
+| `PORT` | Puerto HTTP (por defecto 8080; Render lo pone solo) | No |
 
 Otros ajustes en `application.properties`: redondeo (`pos.redondeo`), días de mora del fiado (`pos.fiado.dias-mora`), zona horaria (`pos.zona`), horario y cantidad de respaldos (`pos.respaldo.cron`, `pos.respaldo.conservar`).
 
@@ -151,3 +153,17 @@ Estilo minimalista: tarjetas planas, fuente Figtree, números tabulares, zonas t
 1. Probar el frontend con usuarios reales en la tienda y ajustar lo que pidan.
 2. Búsqueda de productos tolerante a errores de escritura.
 3. V2: estado de cuenta y pedidos por WhatsApp, mermas, venta en espera e impresora térmica.
+
+## Publicar en internet (Render + Vercel)
+
+**Backend y base de datos en Render** (usa `render.yaml` y `backend/Dockerfile`):
+1. En Render: **New → Blueprint**, conectar GitHub y elegir este repo y la rama.
+2. Llenar `POS_DUENO_USUARIO`, `POS_DUENO_PASSWORD` (mínimo 8 caracteres) y, por ahora, `POS_CORS_ORIGENES=http://localhost:5173`.
+3. Al terminar, la API queda en `https://tiendabarrio-api.onrender.com` (o el nombre que asigne Render).
+
+**Frontend en Vercel:**
+1. **Add New → Project**, importar el repo y en **Root Directory** poner `frontend` (Vercel detecta Vite).
+2. Variable de entorno `VITE_API_URL` = la dirección de Render, sin `/` al final.
+3. Al publicar, copiar la dirección de Vercel y ponerla en `POS_CORS_ORIGENES` en Render (guardar reinicia el servicio).
+
+Limitaciones del plan gratis: el backend se duerme tras 15 min sin uso (el primer ingreso tarda cerca de un minuto) y la base gratis de Render vence a los 30 días. Para la tienda en uso real hay que pasar a un plan pago o a otra base (p. ej. Neon) cambiando `SPRING_DATASOURCE_URL`.
