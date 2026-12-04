@@ -21,6 +21,9 @@ public interface ProductoRepository extends JpaRepository<Producto, UUID> {
 
     List<Producto> findByFavoritoTrueAndActivoTrueOrderByNombre();
 
+    /** Catálogo completo de la caja (incluye los de precio libre como «Varios»). */
+    List<Producto> findByActivoTrueOrderByNombre();
+
     /** Productos que llevan inventario (sin los de precio libre como «Varios»). */
     List<Producto> findByActivoTrueAndPrecioLibreFalseOrderByNombre();
 

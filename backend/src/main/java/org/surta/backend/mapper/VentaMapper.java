@@ -13,6 +13,7 @@ public final class VentaMapper {
         return new VentaResponse(
                 v.getId(),
                 v.getFecha(),
+                v.getUsuarioId(),
                 v.getClienteId(),
                 v.getSubtotal(),
                 v.getRedondeo(),
@@ -20,6 +21,7 @@ public final class VentaMapper {
                 v.getPagos().stream().mapToLong(p -> p.getCambio() == null ? 0 : p.getCambio()).sum(),
                 v.getEstado(),
                 v.getMotivoAnulacion(),
+                v.getAnuladaEn(),
                 v.getDetalles().stream()
                         .map(d -> new VentaResponse.Detalle(d.getProductoId(), d.getDescripcion(),
                                 d.getCantidad(), d.getPrecioUnitario(), d.getSubtotal()))

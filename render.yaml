@@ -1,0 +1,42 @@
+# Blueprint de Render: crea la base PostgreSQL y el backend (Spring Boot en Docker).
+# En Render: New > Blueprint > elegir este repo. Pedirá los valores marcados con sync: false.
+
+databases:
+  - name: tiendabarrio-db
+    plan: free            # gratis: 1 GB y vence a los 30 días (luego hay que pasarla a un plan pago o migrar)
+    region: virginia
+    databaseName: pos
+    user: pos
+
+services:
+  - type: web
+    name: tiendabarrio-api
+    runtime: docker
+    plan: free            # gratis: se duerme a los 15 min sin uso; el primer ingreso tarda ~1 min
+    region: virginia
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    buildFilter:
+      paths:
+        - backend/**      # cambios solo del frontend no redespliegan el backend
+    envVars:
+      - key: DB_HOST
+        fromDatabase: { name: tiendabarrio-db, property: host }
+      - key: DB_PORT
+        fromDatabase: { name: tiendabarrio-db, property: port }
+      - key: DB_NAME
+        fromDatabase: { name: tiendabarrio-db, property: database }
+      - key: SPRING_DATASOURCE_USERNAME
+        fromDatabase: { name: tiendabarrio-db, property: user }
+      - key: SPRING_DATASOURCE_PASSWORD
+        fromDatabase: { name: tiendabarrio-db, property: password }
+      - key: POS_JWT_SECRET
+        generateValue: true
+      - key: POS_DUENO_USUARIO      # usuario del primer dueño (solo se crea si la base está vacía)
+        sync: false
+      - key: POS_DUENO_PASSWORD     # clave del primer dueño, mínimo 8 caracteres
+        sync: false
+      - key: POS_CORS_ORIGENES      # la dirección de Vercel, p. ej. https://tiendabarrio.vercel.app
+        sync: false
+      - key: POS_RESPALDO_CRON      # sin pg_dump en el servidor: se apaga el respaldo automático
+        value: "-"

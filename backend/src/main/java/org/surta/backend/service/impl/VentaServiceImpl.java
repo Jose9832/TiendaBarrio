@@ -18,6 +18,10 @@ import org.surta.backend.service.VentaService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -33,6 +37,9 @@ public class VentaServiceImpl implements VentaService {
     private final FiadoService fiadoService;
 
     /** Múltiplo al que se redondea el total hacia abajo (0 o 1 = sin redondeo). */
+    @Value("${pos.zona:America/Bogota}")
+    private String zona;
+
     @Value("${pos.redondeo:50}")
     private long redondeoA;
 
@@ -126,6 +133,15 @@ public class VentaServiceImpl implements VentaService {
     @Override
     public VentaResponse obtener(UUID id) {
         return VentaMapper.toResponse(buscarEntidad(id));
+    }
+
+    @Override
+    public List<VentaResponse> delDia(LocalDate fecha) {
+        ZoneId z = ZoneId.of(zona);
+        Instant desde = fecha.atStartOfDay(z).toInstant();
+        // Between incluye los dos extremos: se corta un microsegundo antes de la medianoche siguiente.
+        Instant hasta = fecha.plusDays(1).atStartOfDay(z).toInstant().minus(1, ChronoUnit.MICROS);
+        return ventas.findByFechaBetweenOrderByFechaDesc(desde, hasta).stream().map(VentaMapper::toResponse).toList();
     }
 
     @Override

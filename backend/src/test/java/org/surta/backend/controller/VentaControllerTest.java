@@ -89,4 +89,20 @@ class VentaControllerTest extends ApiTest {
     void venta_inexistente_responde_404() throws Exception {
         enviar(get("/api/ventas/" + UUID.randomUUID()), cajero).andExpect(status().isNotFound());
     }
+
+    @Test
+    void ventas_del_dia_incluyen_la_nueva_con_quien_la_hizo() throws Exception {
+        abrirCaja();
+        UUID id = UUID.randomUUID();
+        enviar(post("/api/ventas"), cajero, venta(id)).andExpect(status().isCreated());
+
+        String hoy = java.time.LocalDate.now(java.time.ZoneId.of("America/Bogota")).toString();
+        enviar(get("/api/ventas").param("fecha", hoy), cajero)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '%s')].total".formatted(id)).value(1500))
+                .andExpect(jsonPath("$[?(@.id == '%s')].usuarioId".formatted(id)).exists());
+        enviar(get("/api/ventas").param("fecha", "2020-01-01"), cajero)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
 }

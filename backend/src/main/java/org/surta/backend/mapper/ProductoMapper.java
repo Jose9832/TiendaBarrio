@@ -3,6 +3,7 @@ package org.surta.backend.mapper;
 import org.surta.backend.domain.Categoria;
 import org.surta.backend.domain.Producto;
 import org.surta.backend.dto.request.ProductoRequest;
+import org.surta.backend.dto.response.ProductoFichaResponse;
 import org.surta.backend.dto.response.ProductoResponse;
 
 import java.math.BigDecimal;
@@ -31,6 +32,24 @@ public final class ProductoMapper {
         p.setUnidad(r.unidad());
         p.setFavorito(r.favorito());
         p.setPrecioLibre(Boolean.TRUE.equals(r.precioLibre()));
+    }
+
+    /** Solo para el dueño: incluye costo, stock mínimo y proveedor. */
+    public static ProductoFichaResponse toFicha(Producto p, BigDecimal stock) {
+        return new ProductoFichaResponse(
+                p.getId(),
+                p.getNombre(),
+                p.getAlias(),
+                p.getCategoria() == null ? null : p.getCategoria().getId(),
+                p.getProveedorId(),
+                p.getPrecioVenta(),
+                p.getCosto(),
+                p.getStockMinimo(),
+                p.getUnidad(),
+                p.isFavorito(),
+                p.isPrecioLibre(),
+                stock,
+                !p.isPrecioLibre() && stock.compareTo(p.getStockMinimo()) <= 0);
     }
 
     /** El stock viene de MovimientoInventarioRepository.stockActual. */

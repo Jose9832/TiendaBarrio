@@ -1,0 +1,42 @@
+@import "tailwindcss";
+@import "@fontsource-variable/figtree";
+
+@theme {
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, sans-serif;
+}
+
+html { -webkit-tap-highlight-color: transparent; }
+body { background-color: #f5f5f4; color: #1c1917; -webkit-font-smoothing: antialiased; }
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* En @layer components: las utilidades de Tailwind (pl-12, text-lg…) siempre les ganan. */
+@layer components {
+  .tabular-nums { font-variant-numeric: tabular-nums; }
+  .recibo { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; }
+  .boton-primario, .boton-secundario, .boton-peligro {
+    min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    border-radius: 0.75rem; padding: 0.625rem 1rem; font-size: 0.9375rem; font-weight: 600;
+    transition: all 0.15s ease; cursor: pointer;
+  }
+  .boton-primario { background-color: #18181b; color: #fff; }
+  .boton-primario:hover { background-color: #27272a; }
+  .boton-secundario { border: 1px solid #d6d3d1; background-color: #fff; color: #292524; }
+  .boton-secundario:hover { background-color: #fafaf9; }
+  .boton-peligro { background-color: #b91c1c; color: #fff; }
+  .boton-peligro:hover { background-color: #991b1b; }
+  .boton-primario:active, .boton-secundario:active, .boton-peligro:active { transform: scale(0.98); }
+  .boton-primario:disabled, .boton-secundario:disabled, .boton-peligro:disabled { opacity: 0.45; pointer-events: none; }
+  .campo {
+    width: 100%; border-radius: 0.75rem; border: 1px solid #d6d3d1; background-color: #fff;
+    padding: 0.625rem 0.75rem; font-size: 0.9375rem; outline: none; transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .campo:focus { border-color: #18181b; box-shadow: 0 0 0 3px #e7e5e4; }
+  .tecla {
+    border-radius: 0.375rem; border: 1px solid rgba(0, 0, 0, 0.2); padding: 0.125rem 0.375rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; font-weight: 500; opacity: 0.75;
+  }
+  .tarjeta { border-radius: 1.5rem; border: 1px solid #e7e5e4; background-color: #fff; }
+  .chip { display: inline-block; border-radius: 9999px; padding: 0.125rem 0.5rem; font-size: 0.75rem; font-weight: 600; }
+  .etiqueta { display: block; font-size: 0.875rem; font-weight: 500; color: #44403c; margin-bottom: 0.25rem; }
+}

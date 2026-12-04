@@ -1,0 +1,6 @@
+target/
+respaldos/
+.idea/
+.vscode/
+*.iml
+*.log

@@ -2,7 +2,7 @@
 
 Punto de venta (POS) para **Renacer**, una tienda de barrio en Colombia. Está pensado para vender rápido, saber cuánto se ganó y llevar con confianza las cuentas de los vecinos (fiado). Debe ser más fácil que el cuaderno donde hoy se anota todo.
 
-> Estado: el **backend del MVP está completo** (API REST con login, venta, fiado, caja, inventario, inicio del dueño y respaldo automático). El frontend está pendiente.
+> Estado: el **backend del MVP está completo** (API REST con login, venta, fiado, caja, inventario, inicio del dueño y respaldo automático). El **frontend** (React) ya está conectado a la API: venta, cobro, fiado, caja, inventario, ventas del día e inicio del dueño.
 
 ## Usuarios y roles
 
@@ -44,7 +44,7 @@ Para V2: estado de cuenta y pedidos por WhatsApp, más reportes, mermas, venta e
 ## Stack
 
 - **Backend:** Java 21, Spring Boot 4 (Web MVC, Data JPA, Validation, Security con JWT), PostgreSQL 17 y Flyway. Pruebas con JUnit y Testcontainers.
-- **Frontend (pendiente):** React, Vite y TypeScript, con Zustand y TanStack Query.
+- **Frontend:** React, Vite y TypeScript, con Zustand, TanStack Query y Tailwind CSS (en `frontend/`, ver su README).
 
 ## Estructura del repositorio
 
@@ -64,6 +64,10 @@ SistemaPOS/
 │  │  ├─ application.properties
 │  │  └─ db/migration/  Migraciones Flyway (V1 esquema, V2 costo en detalle, V3 precio libre)
 │  └─ src/test/java/org/surta/backend/   Mismos paquetes; support/ tiene las clases base
+├─ frontend/
+│  ├─ src/api/      Tipos de los DTO, cliente HTTP con JWT y un método por endpoint
+│  ├─ src/pages/    Login, Inicio, Caja, Cobro, Recibo, Ventas, Inventario, Fiado, Turno
+│  └─ README.md     Cómo correrlo y qué hace cada pantalla
 └─ README.md
 ```
 
@@ -93,6 +97,8 @@ Flyway aplica las migraciones al arrancar. La configuración va por variables de
 | `POS_PG_DUMP` | Ruta de `pg_dump` si no está en el PATH, p. ej. `C:\Program Files\PostgreSQL\17\bin\pg_dump.exe` | Para el respaldo |
 | `POS_RESPALDO_DIR` | Carpeta de los respaldos (por defecto `respaldos/`). Mejor una carpeta sincronizada (OneDrive, Google Drive) | No |
 | `POS_CORS_ORIGENES` | Orígenes del frontend, separados por coma (por defecto `http://localhost:5173`) | No |
+| `POS_RESPALDO_CRON` | Hora del respaldo automático (por defecto `0 0 22 * * *`); `-` lo apaga | No |
+| `PORT` | Puerto HTTP (por defecto 8080; Render lo pone solo) | No |
 
 Otros ajustes en `application.properties`: redondeo (`pos.redondeo`), días de mora del fiado (`pos.fiado.dias-mora`), zona horaria (`pos.zona`), horario y cantidad de respaldos (`pos.respaldo.cron`, `pos.respaldo.conservar`).
 
@@ -108,6 +114,16 @@ pg_restore --clean --if-exists -d pos respaldos/pos-AAAA-MM-DD_HHmmss.dump
 
 `pg_dump` debe ser de la misma versión que el servidor PostgreSQL o más nueva.
 
+## Cómo ejecutar el frontend
+
+Con el backend corriendo en `http://localhost:8080`:
+
+```bash
+cd frontend
+npm install
+npm run dev   # http://localhost:5173 (Vite reenvía /api al backend)
+```
+
 ## API
 
 Todo bajo `/api` y en JSON. Salvo el login, cada petición lleva `Authorization: Bearer <token>`. Los errores salen como [ProblemDetail](https://www.rfc-editor.org/rfc/rfc9457) con un mensaje legible en `detail` (400 datos inválidos con `errores` por campo, 401 sin sesión, 403 sin permiso, 404 no existe, 422 regla del negocio).
@@ -115,8 +131,8 @@ Todo bajo `/api` y en JSON. Salvo el login, cada petición lleva `Authorization:
 | Área | Endpoints | Solo dueño |
 |---|---|---|
 | Login | `POST /auth/login` | — |
-| Productos | `GET /productos?q=`, `GET /productos/{id}`, `POST /productos`, `PUT /productos/{id}` | crear y editar |
-| Ventas | `POST /ventas`, `GET /ventas/{id}`, `POST /ventas/{id}/anular` | anular |
+| Productos | `GET /productos?q=`, `GET /productos/catalogo`, `GET /productos/fichas`, `GET /productos/{id}`, `POST /productos`, `PUT /productos/{id}` | crear, editar y fichas (con costo) |
+| Ventas | `POST /ventas`, `GET /ventas?fecha=AAAA-MM-DD`, `GET /ventas/{id}`, `POST /ventas/{id}/anular` | anular |
 | Caja | `POST /caja/abrir`, `GET /caja/actual`, `POST /caja/cerrar`, `POST /caja/salidas`, `GET /caja/salidas` | — |
 | Fiado | `GET /clientes?q=`, `GET /clientes/atrasados`, `GET /clientes/{id}`, `POST /clientes`, `PUT /clientes/{id}`, `GET /clientes/{id}/movimientos`, `POST /clientes/{id}/abonos` | crear y editar vecinos |
 | Inventario | `POST /inventario/entradas`, `GET /inventario/alertas`, `GET /inventario/sin-movimiento?dias=`, `GET /inventario/pedido-sugerido?proveedorId=` | todo menos alertas |
@@ -134,6 +150,20 @@ Estilo minimalista: tarjetas planas, fuente Figtree, números tabulares, zonas t
 
 ## Próximos pasos
 
-1. Frontend (React + Vite): login, pantalla de venta, fiado, caja, inventario e inicio del dueño.
+1. Probar el frontend con usuarios reales en la tienda y ajustar lo que pidan.
 2. Búsqueda de productos tolerante a errores de escritura.
 3. V2: estado de cuenta y pedidos por WhatsApp, mermas, venta en espera e impresora térmica.
+
+## Publicar en internet (Render + Vercel)
+
+**Backend y base de datos en Render** (usa `render.yaml` y `backend/Dockerfile`):
+1. En Render: **New → Blueprint**, conectar GitHub y elegir este repo y la rama.
+2. Llenar `POS_DUENO_USUARIO`, `POS_DUENO_PASSWORD` (mínimo 8 caracteres) y, por ahora, `POS_CORS_ORIGENES=http://localhost:5173`.
+3. Al terminar, la API queda en `https://tiendabarrio-api.onrender.com` (o el nombre que asigne Render).
+
+**Frontend en Vercel:**
+1. **Add New → Project**, importar el repo y en **Root Directory** poner `frontend` (Vercel detecta Vite).
+2. Variable de entorno `VITE_API_URL` = la dirección de Render, sin `/` al final.
+3. Al publicar, copiar la dirección de Vercel y ponerla en `POS_CORS_ORIGENES` en Render (guardar reinicia el servicio).
+
+Limitaciones del plan gratis: el backend se duerme tras 15 min sin uso (el primer ingreso tarda cerca de un minuto) y la base gratis de Render vence a los 30 días. Para la tienda en uso real hay que pasar a un plan pago o a otra base (p. ej. Neon) cambiando `SPRING_DATASOURCE_URL`.
