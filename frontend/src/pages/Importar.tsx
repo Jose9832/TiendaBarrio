@@ -13,7 +13,7 @@ const POR_ENVIO = 2000;
 
 export function abrirImportar() {
   abrirModal({
-    titulo: "Importar desde Tiendatek (Excel/CSV)",
+    titulo: "Importar desde Excel/CSV",
     subtitulo: "Crea los productos nuevos y actualiza el precio de los que ya existen, sin digitarlos uno por uno",
     ancho: "max-w-4xl",
     contenido: <Importar />
@@ -72,8 +72,8 @@ function PasoSubir({ elegir, leyendo, error }: { elegir: (f: File | undefined) =
       </label>
       {error && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       <div className="rounded-2xl border border-stone-200 p-4 text-sm text-stone-600">
-        <p className="font-semibold text-stone-800">¿Cómo sacarlo de Tiendatek?</p>
-        <p className="mt-1">Busque en Tiendatek el reporte o listado de <strong>productos / inventario</strong> y expórtelo o descárguelo en Excel o CSV.
+        <p className="font-semibold text-stone-800">¿Qué archivo sirve?</p>
+        <p className="mt-1">Un listado de <strong>productos / inventario</strong> en Excel o CSV: exportado de otro sistema (como Tiendatek) o hecho a mano con la plantilla.
           Debe traer al menos el <strong>nombre</strong> y el <strong>precio de venta</strong>; si trae código de barras, costo y existencias, también se usan.</p>
         <button type="button" onClick={descargarPlantilla} className="mt-3 cursor-pointer text-sm font-semibold text-zinc-900 underline">Descargar plantilla de ejemplo</button>
       </div>

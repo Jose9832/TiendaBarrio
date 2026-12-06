@@ -32,7 +32,7 @@ export default function Inventario() {
         </div>
         {dueno && (
           <div className="grid grid-cols-1 gap-2 sm:flex">
-            <button type="button" onClick={abrirImportar} className="boton-secundario">Importar desde Tiendatek (Excel/CSV)</button>
+            <button type="button" onClick={abrirImportar} className="boton-secundario">Importar desde Excel/CSV</button>
             <button type="button" onClick={() => abrirEntrada()} className="boton-secundario">Entrada de mercancía</button>
             <button type="button" onClick={() => abrirProducto(null)} className="boton-primario">Nuevo producto</button>
           </div>

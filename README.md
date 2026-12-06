@@ -174,9 +174,9 @@ para reimprimirla. Se imprime solo la tirilla (letra monoespaciada, negro puro, 
 - NIT, teléfono y mensaje del pie se configuran con `VITE_TIENDA_NIT`, `VITE_TIENDA_TELEFONO` y `VITE_TIENDA_PIE`
   (ver `frontend/.env.example`).
 
-## Importar el catálogo desde Tiendatek (Excel/CSV)
+## Importar el catálogo desde Excel/CSV
 
-Inventario → **Importar desde Tiendatek (Excel/CSV)** (solo la dueña):
+Inventario → **Importar desde Excel/CSV** (solo la dueña). Sirve para traer el catálogo de otro sistema (p. ej. Tiendatek) o una lista hecha a mano:
 
 1. **Subir archivo:** el listado de productos/inventario exportado desde Tiendatek en `.xlsx` o `.csv`
    (un `.xls` viejo se abre en Excel y se guarda como `.xlsx`). Hay una plantilla de ejemplo para descargar.
