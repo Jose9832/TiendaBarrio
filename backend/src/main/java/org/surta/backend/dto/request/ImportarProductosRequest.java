@@ -18,7 +18,16 @@ public record ImportarProductosRequest(
         @NotNull UUID id,
         @NotEmpty @Size(max = 5000) List<Fila> filas
 ) {
-    /** fila: número de la fila en el archivo, para que el resumen diga dónde está el error. */
+    /**
+     * fila: número de la fila en el archivo, para que el resumen diga dónde está el error.
+     * unidad: como venga en el archivo (UND, PZA, KG, GRAMAJE, LB…). Lo que se pesa entra por libra (LB).
+     */
     public record Fila(Integer fila, String codigoBarras, String nombre, String categoria,
-                       Long precioVenta, Long costo, BigDecimal stock) {}
+                       Long precioVenta, Long costo, BigDecimal stock, String unidad) {
+
+        public Fila(Integer fila, String codigoBarras, String nombre, String categoria,
+                    Long precioVenta, Long costo, BigDecimal stock) {
+            this(fila, codigoBarras, nombre, categoria, precioVenta, costo, stock, null);
+        }
+    }
 }

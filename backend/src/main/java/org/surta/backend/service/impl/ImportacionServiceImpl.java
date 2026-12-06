@@ -19,7 +19,8 @@ import java.util.*;
  * Importa el catálogo de otro sistema (Tiendatek u otro que exporte a Excel/CSV).
  * Busca cada fila por código de barras y, si no, por nombre exacto (sin mayúsculas ni espacios de los lados):
  * - si existe, actualiza precio de venta y costo (no toca el stock: eso es de las entradas);
- * - si no, crea el producto, la categoría si hace falta y el stock con un movimiento INICIAL.
+ * - si no, crea el producto (por libra si la unidad es de peso), la categoría si hace falta y el stock
+ *   con un movimiento INICIAL.
  * Repetir la misma importación no duplica nada: la segunda vez todos los productos ya existen.
  */
 @Service
@@ -84,6 +85,7 @@ public class ImportacionServiceImpl implements ImportacionService {
                 p.setPrecioVenta(f.precioVenta());
                 p.setCosto(f.costo() == null ? 0 : f.costo());
                 p.setCategoria(categoria(limpiar(f.categoria()), categoriasPorNombre));
+                p.setUnidad(unidad(f.unidad()));
                 productos.save(p);
                 if (f.stock() != null && f.stock().signum() > 0) {
                     movimientos.save(new MovimientoInventario(UUID.randomUUID(), p.getId(), null, usuarioId,
@@ -136,6 +138,17 @@ public class ImportacionServiceImpl implements ImportacionService {
                     c.setNombre(recortado);
                     return categorias.save(c);
                 }));
+    }
+
+    /** Lo que se vende al peso (KG, gramos, «GRAMAJE», libra) entra por libra; lo demás por unidad. */
+    static UnidadMedida unidad(String texto) {
+        String t = limpiar(texto);
+        if (t == null) return UnidadMedida.UND;
+        String u = t.toUpperCase(Locale.ROOT).replaceAll("[^A-Z]", "");
+        return switch (u) {
+            case "LB", "LIBRA", "LIBRAS", "KG", "KILO", "KILOS", "KILOGRAMO", "G", "GR", "GRAMO", "GRAMOS", "GRAMAJE", "PESO", "ALPESO" -> UnidadMedida.LB;
+            default -> UnidadMedida.UND;
+        };
     }
 
     private static String limpiar(String s) {

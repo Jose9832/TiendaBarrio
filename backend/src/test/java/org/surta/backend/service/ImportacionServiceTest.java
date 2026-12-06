@@ -122,4 +122,17 @@ class ImportacionServiceTest extends IntegrationTest {
         assertEquals(1, otra.sinCambios());
         assertEquals(0, new BigDecimal("10").compareTo(ficha("Atún").stock()));
     }
+
+    @Test
+    void lo_que_se_pesa_entra_por_libra() {
+        importar(new Fila(2, "99920066", "Papa Pastusa", "Frutas y Verduras", 1_800L, null, null, "GRAMAJE"),
+                new Fila(3, "99920733", "Pollo", "Carnes", 9_000L, null, null, "KG"),
+                new Fila(4, "99920159", "Huevo AA", "Huevos", 600L, null, null, "PZA"),
+                new Fila(5, null, "Hielo", null, 1_000L, null, null, null));
+
+        assertEquals(org.surta.backend.domain.UnidadMedida.LB, ficha("Papa Pastusa").unidad());
+        assertEquals(org.surta.backend.domain.UnidadMedida.LB, ficha("Pollo").unidad());
+        assertEquals(org.surta.backend.domain.UnidadMedida.UND, ficha("Huevo AA").unidad());
+        assertEquals(org.surta.backend.domain.UnidadMedida.UND, ficha("Hielo").unidad());
+    }
 }

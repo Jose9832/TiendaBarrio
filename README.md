@@ -190,6 +190,7 @@ Reglas (`POST /api/productos/importar`, JSON con las filas ya leídas en el nave
 - Se busca cada fila por **código de barras** y, si no tiene, por **nombre exacto** (sin importar mayúsculas).
 - Si existe: se actualizan **precio de venta** y **costo** (si viene); el stock **no** se toca.
 - Si no existe: se crea el producto (y la categoría si hace falta) y su existencia entra con un movimiento `INICIAL`.
+  Con la columna *Unidad*, lo que se pesa (KG, G, GRAMAJE, LB) entra **por libra**; lo demás (PZA, UND…) por unidad.
 - Repetir la misma importación no duplica productos ni existencias. Hasta 5.000 filas por envío (el asistente
   divide los archivos más grandes).
 

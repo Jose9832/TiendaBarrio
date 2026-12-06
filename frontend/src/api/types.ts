@@ -85,6 +85,8 @@ export interface Respaldo { archivo: string; bytes: number; fecha: string }
 export interface FilaImportacion {
   fila: number; codigoBarras: string | null; nombre: string | null; categoria: string | null;
   precioVenta: number | null; costo: number | null; stock: number | null;
+  /** Como viene en el archivo (PZA, KG, GRAMAJE…): el backend pasa lo de peso a libra. */
+  unidad: string | null;
 }
 export interface ImportacionResponse {
   creados: number; actualizados: number; sinCambios: number;

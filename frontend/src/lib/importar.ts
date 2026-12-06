@@ -3,13 +3,14 @@
 import type { FilaImportacion } from "../api/types";
 import { normalizar } from "./format";
 
-export type Campo = "codigoBarras" | "nombre" | "categoria" | "precioVenta" | "costo" | "stock";
+export type Campo = "codigoBarras" | "nombre" | "categoria" | "unidad" | "precioVenta" | "costo" | "stock";
 export type Mapeo = Record<Campo, number | null>;
 
 export const CAMPOS: { campo: Campo; titulo: string; obligatorio?: boolean }[] = [
   { campo: "codigoBarras", titulo: "Código" },
   { campo: "nombre", titulo: "Nombre", obligatorio: true },
   { campo: "categoria", titulo: "Categoría" },
+  { campo: "unidad", titulo: "Unidad (UND / KG / LB)" },
   { campo: "precioVenta", titulo: "Precio venta", obligatorio: true },
   { campo: "costo", titulo: "Costo" },
   { campo: "stock", titulo: "Existencia" }
@@ -20,6 +21,7 @@ const ALIAS: Record<Campo, string[]> = {
   codigoBarras: ["codigo de barras", "codigo barras", "cod barras", "codigo", "cod", "ean", "barcode", "plu", "sku", "referencia", "ref"],
   nombre: ["descripcion", "nombre del producto", "nombre producto", "nombre", "articulo", "producto", "item", "detalle"],
   categoria: ["categoria", "linea", "grupo", "familia", "departamento", "seccion"],
+  unidad: ["unidad de medida", "unidad", "um", "medida", "presentacion"],
   precioVenta: ["precio venta", "precio de venta", "pvp", "precio publico", "valor venta", "precio unitario", "precio", "venta"],
   costo: ["costo", "costo unitario", "costo promedio", "precio compra", "precio de compra", "valor compra", "compra"],
   stock: ["existencia", "existencias", "stock", "inventario", "cantidad", "saldo", "disponible", "unidades"]
@@ -77,7 +79,7 @@ export function detectar(filas: string[][]): { encabezado: number; mapeo: Mapeo 
   return { encabezado: mejor.encabezado, mapeo: mejor.mapeo };
 }
 
-const vacio = (): Mapeo => ({ codigoBarras: null, nombre: null, categoria: null, precioVenta: null, costo: null, stock: null });
+const vacio = (): Mapeo => ({ codigoBarras: null, nombre: null, categoria: null, unidad: null, precioVenta: null, costo: null, stock: null });
 
 function adivinar(encabezados: string[]): Mapeo {
   const m = vacio();
@@ -127,7 +129,7 @@ export function aFilas(filas: string[][], encabezado: number, m: Mapeo): FilaImp
     if (codigo && /^\d+(\.0+)?$/.test(codigo)) codigo = codigo.replace(/\.0+$/, ""); // 7702001.0 de Excel → 7702001
     return {
       fila: encabezado + i + 2,
-      codigoBarras: codigo, nombre: texto(f, m.nombre), categoria: texto(f, m.categoria),
+      codigoBarras: codigo, nombre: texto(f, m.nombre), categoria: texto(f, m.categoria), unidad: texto(f, m.unidad),
       precioVenta: plata(f, m.precioVenta), costo: plata(f, m.costo),
       stock: stock === null ? null : Math.round(stock * 1000) / 1000
     };
@@ -136,9 +138,9 @@ export function aFilas(filas: string[][], encabezado: number, m: Mapeo): FilaImp
 
 /** Plantilla de ejemplo (CSV con ; y BOM para que Excel en español la abra bien). */
 export function descargarPlantilla() {
-  const csv = "﻿Código;Nombre;Categoría;Precio venta;Costo;Existencia\r\n"
-    + "7702001000011;Arroz Diana 500 g;Granos;2400;1900;24\r\n"
-    + ";Panela redonda;Granos;2800;2200;10\r\n";
+  const csv = "\uFEFFCódigo;Nombre;Categoría;Unidad;Precio venta;Costo;Existencia\r\n"
+    + "7702001000011;Arroz Diana 500 g;Granos;UND;2400;1900;24\r\n"
+    + ";Papa pastusa;Verduras;LB;1800;1200;30\r\n";
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a"); a.href = url; a.download = "plantilla-productos.csv";
   document.body.appendChild(a); a.click(); a.remove();

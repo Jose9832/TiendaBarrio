@@ -150,6 +150,7 @@ function PasoMapeo({ archivo, filas, encabezado, mapeo, setMapeo, volver, termin
                   <td className="px-3 py-1.5 tabular-nums">{f.codigoBarras ?? "—"}</td>
                   <td className="px-3 py-1.5 font-semibold">{f.nombre ?? "—"}</td>
                   <td className="px-3 py-1.5">{f.categoria ?? "—"}</td>
+                  <td className="px-3 py-1.5">{f.unidad ?? "UND"}</td>
                   <td className={`px-3 py-1.5 tabular-nums ${malo ? "font-bold text-amber-800" : ""}`}>{f.precioVenta == null ? "¿?" : cop(f.precioVenta)}</td>
                   <td className="px-3 py-1.5 tabular-nums">{f.costo == null ? "—" : cop(f.costo)}</td>
                   <td className="px-3 py-1.5 tabular-nums">{f.stock ?? "—"}</td>
