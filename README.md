@@ -131,7 +131,7 @@ Todo bajo `/api` y en JSON. Salvo el login, cada petición lleva `Authorization:
 | Área | Endpoints | Solo dueño |
 |---|---|---|
 | Login | `POST /auth/login` | — |
-| Productos | `GET /productos?q=`, `GET /productos/catalogo`, `GET /productos/fichas`, `GET /productos/{id}`, `POST /productos`, `PUT /productos/{id}` | crear, editar y fichas (con costo) |
+| Productos | `GET /productos?q=` (también por código de barras), `GET /productos/catalogo`, `GET /productos/fichas`, `GET /productos/{id}`, `POST /productos`, `PUT /productos/{id}`, `POST /productos/importar` | crear, editar, fichas (con costo) e importar |
 | Ventas | `POST /ventas`, `GET /ventas?fecha=AAAA-MM-DD`, `GET /ventas/{id}`, `POST /ventas/{id}/anular` | anular |
 | Caja | `POST /caja/abrir`, `GET /caja/actual`, `POST /caja/cerrar`, `POST /caja/salidas`, `GET /caja/salidas` | — |
 | Fiado | `GET /clientes?q=`, `GET /clientes/atrasados`, `GET /clientes/{id}`, `POST /clientes`, `PUT /clientes/{id}`, `GET /clientes/{id}/movimientos`, `POST /clientes/{id}/abonos` | crear y editar vecinos |
@@ -143,6 +143,55 @@ Todo bajo `/api` y en JSON. Salvo el login, cada petición lleva `Authorization:
 | Respaldos | `GET /respaldos`, `POST /respaldos` | sí |
 
 Una venta fiada que necesita autorización responde 422 con `requiereAutorizacion: true`; la caja reintenta enviando `"autorizacion": {"username", "password"}` del dueño.
+
+## Venta por empaque y menudeo
+
+Para productos que se venden sueltos y también por empaque completo (huevos por cubeta o sueltos, pastillas por
+blíster o sueltas, cigarrillos por cajetilla o sueltos, moñas por cartón…).
+
+- **Configurar (dueña):** Inventario → editar producto → *Habilitar venta por empaque y menudeo*. Se llenan el nombre
+  del empaque (Cubeta, Blíster, Cartón…), las unidades que trae y el precio del empaque completo. El *precio* del
+  producto pasa a ser el de **una unidad suelta**; el formulario sugiere uno dividiendo el precio del empaque.
+- **Vender:** en la Caja, al tocar o escanear el producto se elige *Suelto* o *Por cubeta* y la cantidad. En la venta
+  y en el recibo sale `2 und` o `1 Cubeta (x30)`.
+- **Inventario:** el stock y el costo van siempre en **unidades**. Un empaque vendido descuenta todas sus unidades
+  y, si se anula la venta, las devuelve. En una entrada de mercancía se puede registrar por empaques
+  (*cambiar a Cubeta*): la cantidad se multiplica y el costo del empaque se divide entre sus unidades.
+- **API:** `VentaRequest.lineas[].modalidad` = `UNIDAD` (por defecto) o `EMPAQUE`; con `EMPAQUE` la cantidad son
+  empaques enteros. `EntradaMercanciaRequest.items[].porEmpaque = true` para entradas por empaque.
+- **Código de barras:** cada producto puede tener uno (único). En la Caja, el lector escribe el código y Enter
+  agrega el producto.
+
+## Imprimir la tirilla (impresora térmica 58 / 80 mm)
+
+Después de cobrar, el recibo trae el botón **Imprimir recibo**; en **Ventas** cada venta tiene un botón de impresora
+para reimprimirla. Se imprime solo la tirilla (letra monoespaciada, negro puro, sin márgenes ni botones).
+
+- Elija el ancho del papel (58 u 80 mm) en el recibo; queda guardado en ese equipo.
+- En el diálogo de impresión elija la impresora térmica, márgenes **Ninguno** y quite *Encabezados y pies de página*.
+- Para imprimir sin diálogo en el PC de la caja: abra Chrome/Edge con `--kiosk-printing` (imprime directo en la
+  impresora predeterminada).
+- NIT, teléfono y mensaje del pie se configuran con `VITE_TIENDA_NIT`, `VITE_TIENDA_TELEFONO` y `VITE_TIENDA_PIE`
+  (ver `frontend/.env.example`).
+
+## Importar el catálogo desde Tiendatek (Excel/CSV)
+
+Inventario → **Importar desde Tiendatek (Excel/CSV)** (solo la dueña):
+
+1. **Subir archivo:** el listado de productos/inventario exportado desde Tiendatek en `.xlsx` o `.csv`
+   (un `.xls` viejo se abre en Excel y se guarda como `.xlsx`). Hay una plantilla de ejemplo para descargar.
+2. **Revisar columnas:** el sistema adivina qué columna es *Código*, *Nombre*, *Categoría*, *Precio venta*, *Costo*
+   y *Existencia* (reconoce encabezados como «Descripción», «PVP», «Precio Compra», «Existencia»…) y muestra las
+   primeras 10 filas. Avisa las filas con precio en $0 o que no se entiende.
+3. **Resultado:** cuántos productos se crearon, cuántos precios se actualizaron y qué filas no se pudieron importar.
+
+Reglas (`POST /api/productos/importar`, JSON con las filas ya leídas en el navegador):
+
+- Se busca cada fila por **código de barras** y, si no tiene, por **nombre exacto** (sin importar mayúsculas).
+- Si existe: se actualizan **precio de venta** y **costo** (si viene); el stock **no** se toca.
+- Si no existe: se crea el producto (y la categoría si hace falta) y su existencia entra con un movimiento `INICIAL`.
+- Repetir la misma importación no duplica productos ni existencias. Hasta 5.000 filas por envío (el asistente
+  divide los archivos más grandes).
 
 ## Diseño
 

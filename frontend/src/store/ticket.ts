@@ -1,13 +1,14 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { LineaVenta } from "../api/types";
+import type { LineaVenta, Modalidad } from "../api/types";
 import { uuid } from "../lib/format";
 
 interface TicketState {
   /** Id de la venta, generado aquí: si se reintenta el cobro, el backend no la duplica. */
   id: string;
   lineas: LineaVenta[];
-  sumar: (productoId: string, delta: number) => void;
+  /** Suma o resta en la línea del producto con esa modalidad (suelto o por empaque). */
+  sumar: (productoId: string, delta: number, modalidad?: Modalidad) => void;
   poner: (linea: LineaVenta, indice?: number | null) => void;
   quitar: (indice: number) => void;
   nueva: () => void;
@@ -19,10 +20,10 @@ export const useTicket = create<TicketState>()(
     (set) => ({
       id: uuid(),
       lineas: [],
-      sumar: (productoId, delta) => set((s) => {
+      sumar: (productoId, delta, modalidad = "UNIDAD") => set((s) => {
         const lineas = s.lineas.map((l) => ({ ...l }));
-        const i = lineas.findIndex((l) => l.productoId === productoId && l.precioUnitario == null);
-        if (i === -1) { if (delta > 0) lineas.push({ productoId, cantidad: delta }); }
+        const i = lineas.findIndex((l) => l.productoId === productoId && l.precioUnitario == null && (l.modalidad ?? "UNIDAD") === modalidad);
+        if (i === -1) { if (delta > 0) lineas.push(modalidad === "EMPAQUE" ? { productoId, cantidad: delta, modalidad } : { productoId, cantidad: delta }); }
         else {
           lineas[i].cantidad += delta;
           if (lineas[i].cantidad <= 0) lineas.splice(i, 1);

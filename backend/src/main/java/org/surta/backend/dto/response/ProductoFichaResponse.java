@@ -22,5 +22,11 @@ public record ProductoFichaResponse(
         boolean favorito,
         boolean precioLibre,
         BigDecimal stock,
-        boolean seEstaAcabando
+        boolean seEstaAcabando,
+        String codigoBarras,
+        /** Se vende también por empaque completo (además de suelto a precioVenta). */
+        boolean permiteMenudeo,
+        String nombreEmpaque,
+        Integer unidadesPorEmpaque,
+        Long precioEmpaque
 ) {}

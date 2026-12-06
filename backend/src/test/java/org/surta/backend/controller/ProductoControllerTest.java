@@ -96,4 +96,35 @@ class ProductoControllerTest extends ApiTest {
                 .andExpect(jsonPath("$[?(@.id == '%s')].stockMinimo".formatted(id)).value(0));
         enviar(get("/api/productos/fichas"), cajero).andExpect(status().isForbidden());
     }
+
+    @Test
+    void importar_es_solo_del_dueno_y_devuelve_el_resumen() throws Exception {
+        String cuerpo = """
+                {"id":"%s","filas":[
+                  {"fila":2,"codigoBarras":"7701","nombre":"Atún","categoria":"Enlatados","precioVenta":5000,"costo":4000,"stock":12},
+                  {"fila":3,"nombre":"Malo","precioVenta":0}]}""".formatted(UUID.randomUUID());
+
+        enviar(post("/api/productos/importar"), cajero, cuerpo).andExpect(status().isForbidden());
+        enviar(post("/api/productos/importar"), dueno, cuerpo)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.creados").value(1))
+                .andExpect(jsonPath("$.errores[0].fila").value(3));
+    }
+
+    @Test
+    void producto_con_empaque_expone_sus_campos_en_el_catalogo() throws Exception {
+        UUID id = UUID.randomUUID();
+        enviar(post("/api/productos"), dueno, """
+                {"id":"%s","nombre":"Huevo","precioVenta":600,"costo":450,"stockMinimo":0,"unidad":"UND",
+                 "favorito":false,"codigoBarras":"770999","permiteMenudeo":true,"nombreEmpaque":"Cubeta",
+                 "unidadesPorEmpaque":30,"precioEmpaque":16500}""".formatted(id))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.permiteMenudeo").value(true))
+                .andExpect(jsonPath("$.unidadesPorEmpaque").value(30));
+
+        enviar(get("/api/productos/catalogo"), cajero)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id=='%s')].precioEmpaque".formatted(id)).value(16500))
+                .andExpect(jsonPath("$[?(@.id=='%s')].codigoBarras".formatted(id)).value("770999"));
+    }
 }

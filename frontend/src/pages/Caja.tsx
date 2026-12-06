@@ -1,9 +1,9 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/api";
-import type { Producto, Turno } from "../api/types";
+import type { Modalidad, Producto, Turno } from "../api/types";
 import { cantidad, cop, fechaHora, fechaLocal, hoy, normalizar, redondear3, UNIDAD } from "../lib/format";
 import { useAccion, useCaja, useCatalogo } from "../lib/queries";
-import { cotizar, REDONDEO } from "../lib/venta";
+import { cantidadLinea, cotizar, REDONDEO, unidadesLinea } from "../lib/venta";
 import { useTicket } from "../store/ticket";
 import { abrirModal, avisar, cerrarModal, useUi } from "../store/ui";
 import { BotonesRapidos, Cargando } from "../ui/Comunes";
@@ -56,7 +56,7 @@ function PantallaVenta({ turno }: { turno: Turno }) {
   const lista = useMemo(() => {
     const t = normalizar(buscar);
     return productos
-      .filter((p) => !t || normalizar(p.nombre).includes(t) || normalizar(p.alias).includes(t))
+      .filter((p) => !t || normalizar(p.nombre).includes(t) || normalizar(p.alias).includes(t) || (!!p.codigoBarras && p.codigoBarras === buscar.trim()))
       .filter((p) => filtro === "todos" || (filtro === "libra" ? p.unidad === "LB" : p.favorito))
       .sort((a, b) => Number(a.precioLibre) - Number(b.precioLibre) || a.nombre.localeCompare(b.nombre, "es"));
   }, [productos, buscar, filtro]);
@@ -76,9 +76,14 @@ function PantallaVenta({ turno }: { turno: Turno }) {
   function tocar(p: Producto) {
     if (p.precioLibre) return abrirModal({ titulo: `${p.nombre} (precio libre)`, subtitulo: "Para lo que no está en el catálogo", ancho: "max-w-md", contenido: <ModalPrecioLibre producto={p} /> });
     if (p.unidad === "LB") return abrirModal({ titulo: p.nombre, subtitulo: `${cop(p.precioVenta)} la libra · Hay ${cantidad(p.stock)} lb`, ancho: "max-w-md", contenido: <ModalLibra producto={p} /> });
-    const antes = cantidadEnTicket(p.id);
-    ticket.sumar(p.id, 1);
-    avisoStock(p, antes, antes + 1);
+    if (p.permiteMenudeo) return abrirModal({ titulo: p.nombre, subtitulo: `¿Suelto o por ${p.nombreEmpaque?.toLowerCase()}? · Hay ${cantidad(p.stock)} und`, ancho: "max-w-md", contenido: <ModalEmpaque producto={p} /> });
+    sumarConAviso(p, 1, "UNIDAD");
+  }
+
+  /** Lector de código de barras: escribe el código y manda Enter. */
+  function porCodigo(codigo: string) {
+    const c = codigo.trim();
+    return c ? productos.find((p) => p.codigoBarras === c) : undefined;
   }
 
   if (isLoading) return <Cargando texto="Cargando productos…" />;
@@ -104,11 +109,14 @@ function PantallaVenta({ turno }: { turno: Turno }) {
         <div className="space-y-3 lg:col-span-7">
           <div className="relative">
             <span className="pointer-events-none absolute top-4 left-4 text-stone-400"><Icono nombre="buscar" /></span>
-            <input ref={buscador} type="search" autoComplete="off" className="campo h-14 rounded-2xl pr-14 pl-12 text-base sm:text-lg" placeholder="Buscar: arroz, pola, queso…" value={buscar}
+            <input ref={buscador} type="search" autoComplete="off" className="campo h-14 rounded-2xl pr-14 pl-12 text-base sm:text-lg" placeholder="Buscar o escanear: arroz, pola, queso…" value={buscar}
               onChange={(e) => setBuscar(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Escape") setBuscar("");
-                if (e.key === "Enter" && lista.length === 1) { e.preventDefault(); setBuscar(""); tocar(lista[0]); }
+                if (e.key === "Enter") {
+                  const escaneado = porCodigo(buscar);
+                  if (escaneado || lista.length === 1) { e.preventDefault(); setBuscar(""); tocar(escaneado ?? lista[0]); }
+                }
               }} />
             <kbd className="tecla pointer-events-none absolute top-4 right-4 hidden text-stone-500 lg:inline">F1</kbd>
           </div>
@@ -158,22 +166,24 @@ function PantallaVenta({ turno }: { turno: Turno }) {
               </div>
             ) : cot.lineas.map((l) => {
               const p = l.producto;
-              const sinStock = p && !p.precioLibre && cantidadEnTicket(p.id) > p.stock;
+              const sinStock = p && !p.precioLibre && cantidadEnTicket(p) > p.stock;
+              const conEmpaque = p?.permiteMenudeo || l.modalidad === "EMPAQUE";
               return (
                 <div key={l.indice} className="flex items-center justify-between gap-2 px-4 py-3 hover:bg-stone-50">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-stone-900">{l.descripcion || l.nombre}</p>
                     <p className="text-xs text-stone-500 tabular-nums">
-                      {p?.precioLibre ? `${l.nombre} · precio libre` : p?.unidad === "LB" ? `${cantidad(l.cantidad)} lb × ${cop(l.precio)}/lb` : `${cop(l.precio)} c/u`}
+                      {p?.precioLibre ? `${l.nombre} · precio libre` : p?.unidad === "LB" ? `${cantidad(l.cantidad)} lb × ${cop(l.precio)}/lb`
+                        : conEmpaque ? `${cantidadLinea({ cantidad: l.cantidad, precioUnitario: l.precio, modalidad: l.modalidad }, p)} · ${cop(l.precio)} c/u` : `${cop(l.precio)} c/u`}
                       {sinStock && <span className="ml-1 font-semibold text-amber-700">· sin stock suficiente</span>}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     {p && !p.precioLibre && p.unidad !== "LB" ? (
                       <div className="flex items-center rounded-lg border border-stone-300 bg-white">
-                        <button type="button" aria-label="Menos" onClick={() => ticket.sumar(p.id, -1)} className="flex size-9 cursor-pointer items-center justify-center rounded-l-lg font-bold text-stone-700 hover:bg-stone-100">-</button>
+                        <button type="button" aria-label="Menos" onClick={() => ticket.sumar(p.id, -1, l.modalidad)} className="flex size-9 cursor-pointer items-center justify-center rounded-l-lg font-bold text-stone-700 hover:bg-stone-100">-</button>
                         <span className="px-2 text-sm font-bold tabular-nums">{cantidad(l.cantidad)}</span>
-                        <button type="button" aria-label="Más" onClick={() => { const a = cantidadEnTicket(p.id); ticket.sumar(p.id, 1); avisoStock(p, a, a + 1); }} className="flex size-9 cursor-pointer items-center justify-center rounded-r-lg font-bold text-stone-700 hover:bg-stone-100">+</button>
+                        <button type="button" aria-label="Más" onClick={() => sumarConAviso(p, 1, l.modalidad)} className="flex size-9 cursor-pointer items-center justify-center rounded-r-lg font-bold text-stone-700 hover:bg-stone-100">+</button>
                       </div>
                     ) : p && (
                       <button type="button" onClick={() => abrirModal(p.precioLibre
@@ -230,21 +240,56 @@ function TarjetaProducto({ p, tocar }: { p: Producto; tocar: (p: Producto) => vo
     <button type="button" onClick={() => tocar(p)} className="flex min-h-[7.5rem] cursor-pointer flex-col justify-between gap-2.5 rounded-2xl border border-stone-200 bg-white p-3.5 text-left shadow-sm transition hover:border-stone-400">
       <span className="block space-y-1.5">
         <span className="flex items-center justify-between gap-1">
-          <span className="truncate rounded-md bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600">{p.precioLibre ? "Precio libre" : p.unidad === "LB" ? "Por libra" : "Unidad"}</span>
+          <span className="truncate rounded-md bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600">{p.precioLibre ? "Precio libre" : p.unidad === "LB" ? "Por libra" : p.permiteMenudeo ? `Und · ${p.nombreEmpaque}` : "Unidad"}</span>
           <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ${badge}`}>{p.precioLibre ? "—" : `${cantidad(p.stock)} ${UNIDAD[p.unidad]}`}</span>
         </span>
         <span className="block text-sm leading-snug font-semibold text-stone-900">{p.nombre}</span>
       </span>
       <span className="flex items-center justify-between border-t border-stone-100 pt-1">
-        <span className="text-base font-bold text-stone-900 tabular-nums">{p.precioLibre ? "$ ?" : cop(p.precioVenta)}{p.unidad === "LB" && <span className="text-xs font-normal text-stone-500">/lb</span>}</span>
+        <span className="text-base font-bold text-stone-900 tabular-nums">{p.precioLibre ? "$ ?" : cop(p.precioVenta)}{p.unidad === "LB" && <span className="text-xs font-normal text-stone-500">/lb</span>}
+          {p.permiteMenudeo && p.precioEmpaque != null && <span className="block text-xs font-normal text-stone-500">{p.nombreEmpaque} x{p.unidadesPorEmpaque}: {cop(p.precioEmpaque)}</span>}</span>
         <span className="text-xs font-semibold text-stone-600">+ Añadir</span>
       </span>
     </button>
   );
 }
 
-const cantidadEnTicket = (productoId: string) =>
-  useTicket.getState().lineas.filter((l) => l.productoId === productoId).reduce((s, l) => s + Number(l.cantidad), 0);
+/** Unidades de inventario de ese producto que ya van en el ticket (un empaque cuenta todas sus unidades). */
+const cantidadEnTicket = (p: Producto) =>
+  useTicket.getState().lineas.filter((l) => l.productoId === p.id).reduce((s, l) => s + unidadesLinea(l, p), 0);
+
+function sumarConAviso(p: Producto, delta: number, modalidad: Modalidad = "UNIDAD") {
+  const antes = cantidadEnTicket(p);
+  useTicket.getState().sumar(p.id, delta, modalidad);
+  avisoStock(p, antes, cantidadEnTicket(p));
+}
+
+/** Producto con empaque: suelto (precio por unidad) o el empaque completo (descuenta todas sus unidades). */
+function ModalEmpaque({ producto }: { producto: Producto }) {
+  const [cuantos, setCuantos] = useState("1");
+  const n = Math.max(1, Math.floor(Number(cuantos) || 1));
+  const elegir = (m: Modalidad) => { sumarConAviso(producto, n, m); cerrarModal(); };
+  return (
+    <div className="space-y-4">
+      <div><label className="etiqueta" htmlFor="emp-n">Cantidad</label>
+        <input id="emp-n" type="number" min={1} step={1} inputMode="numeric" className="campo text-xl font-bold tabular-nums" value={cuantos} onChange={(e) => setCuantos(e.target.value)} />
+        <div className="mt-2"><BotonesRapidos valores={[1, 2, 3, 5]} elegir={(v) => setCuantos(String(v))} formato={String} /></div></div>
+      <div className="grid grid-cols-2 gap-3">
+        <button type="button" autoFocus onClick={() => elegir("UNIDAD")} className="flex cursor-pointer flex-col items-start gap-1 rounded-2xl border-2 border-stone-200 bg-white p-4 text-left hover:border-zinc-900">
+          <span className="text-sm font-bold text-stone-900">Suelto</span>
+          <span className="text-xs text-stone-500">{n} und</span>
+          <span className="text-lg font-bold tabular-nums">{cop(n * producto.precioVenta)}</span>
+        </button>
+        <button type="button" onClick={() => elegir("EMPAQUE")} className="flex cursor-pointer flex-col items-start gap-1 rounded-2xl border-2 border-stone-200 bg-white p-4 text-left hover:border-zinc-900">
+          <span className="text-sm font-bold text-stone-900">Por {producto.nombreEmpaque?.toLowerCase()}</span>
+          <span className="text-xs text-stone-500">{n} × {producto.unidadesPorEmpaque} und</span>
+          <span className="text-lg font-bold tabular-nums">{cop(n * (producto.precioEmpaque ?? 0))}</span>
+        </button>
+      </div>
+      <button type="button" onClick={cerrarModal} className="boton-secundario w-full">Cancelar</button>
+    </div>
+  );
+}
 
 /** Se puede vender sin stock: solo se avisa una vez, cuando la cantidad pasa de lo que hay. */
 function avisoStock(p: Producto, antes: number, despues: number) {
@@ -291,7 +336,7 @@ function ModalLibra({ producto, indice = null }: { producto: Producto; indice?: 
   const porPeso = (p: string) => { setPeso(p); const c = redondear3(Number(p) || 0); setValor(c > 0 ? String(Math.round(c * producto.precioVenta)) : ""); };
   function listo() {
     if (q <= 0) return avisar("Escriba un valor o un peso válido", "error");
-    const antes = cantidadEnTicket(producto.id) - (actual?.cantidad ?? 0);
+    const antes = cantidadEnTicket(producto) - (actual?.cantidad ?? 0);
     poner({ productoId: producto.id, cantidad: q }, indice);
     avisoStock(producto, antes, antes + q);
     cerrarModal();

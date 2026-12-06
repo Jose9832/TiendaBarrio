@@ -41,4 +41,16 @@ public class DetalleVenta {
 
     @Column(nullable = false)
     private long subtotal;
+
+    /** UNIDAD: cantidad en unidades. EMPAQUE: cantidad en empaques (precio y costo son del empaque). */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private ModalidadVenta modalidad = ModalidadVenta.UNIDAD;
+
+    /** Copiado al vender, solo si modalidad = EMPAQUE. */
+    @Column(name = "unidades_por_empaque")
+    private Integer unidadesPorEmpaque;
+
+    @Column(name = "nombre_empaque")
+    private String nombreEmpaque;
 }

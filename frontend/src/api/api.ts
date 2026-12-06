@@ -1,6 +1,6 @@
 import { http } from "./client";
 import type {
-  Cliente, ClienteRequest, Credenciales, EntradaRequest, EntradaResponse, Inicio, LoginResponse, Medio,
+  Cliente, ClienteRequest, Credenciales, EntradaRequest, EntradaResponse, FilaImportacion, ImportacionResponse, Inicio, LoginResponse, Medio,
   MovimientoFiado, PedidoSugerido, Producto, ProductoFicha, ProductoRequest, Proveedor, ReporteDia, Respaldo,
   Salida, SinMovimiento, Turno, Usuario, Venta, VentaRequest
 } from "./types";
@@ -21,6 +21,7 @@ export const api = {
   fichas: () => http<ProductoFicha[]>("GET", "/productos/fichas"),
   crearProducto: (p: ProductoRequest) => http<Producto>("POST", "/productos", p),
   editarProducto: (p: ProductoRequest) => http<Producto>("PUT", `/productos/${p.id}`, p),
+  importarProductos: (id: string, filas: FilaImportacion[]) => http<ImportacionResponse>("POST", "/productos/importar", { id, filas }),
 
   // Ventas
   vender: (v: VentaRequest) => http<Venta>("POST", "/ventas", v, { sin401Global: !!v.autorizacion }),

@@ -58,9 +58,20 @@ public class InventarioServiceImpl implements InventarioService {
                     .orElseThrow(() -> new RecursoNoEncontradoException("Producto", item.productoId()));
             if (p.isPrecioLibre())
                 throw new ReglaNegocioException("«" + p.getNombre() + "» es de precio libre y no lleva inventario");
-            p.setCosto(item.costoUnitario()); // último costo de compra: la ganancia de ventas futuras usa este
+            // Por empaque: se pasa a unidades, que es como se lleva el stock y el costo del producto.
+            BigDecimal cantidad = item.cantidad();
+            long costoUnitario = item.costoUnitario();
+            if (Boolean.TRUE.equals(item.porEmpaque())) {
+                if (!p.isPermiteMenudeo())
+                    throw new ReglaNegocioException("«" + p.getNombre() + "» no tiene empaque configurado");
+                int u = p.getUnidadesPorEmpaque();
+                cantidad = cantidad.multiply(BigDecimal.valueOf(u));
+                costoUnitario = BigDecimal.valueOf(costoUnitario).divide(BigDecimal.valueOf(u), 0, RoundingMode.HALF_UP)
+                        .longValueExact();
+            }
+            p.setCosto(costoUnitario); // último costo de compra: la ganancia de ventas futuras usa este
             nuevos.add(movimientos.save(new MovimientoInventario(UUID.randomUUID(), p.getId(), request.proveedorId(),
-                    usuarioId, TipoMovimiento.COMPRA, item.cantidad(), item.costoUnitario(), ahora, referencia,
+                    usuarioId, TipoMovimiento.COMPRA, cantidad, costoUnitario, ahora, referencia,
                     request.nota())));
         }
         movimientos.flush(); // el stock que se devuelve debe incluir esta entrada

@@ -4,11 +4,16 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import org.surta.backend.dto.request.ImportarProductosRequest;
 import org.surta.backend.dto.request.ProductoRequest;
+import org.surta.backend.dto.response.ImportacionResponse;
 import org.surta.backend.dto.response.ProductoFichaResponse;
 import org.surta.backend.dto.response.ProductoResponse;
 import org.surta.backend.exception.ReglaNegocioException;
+import org.surta.backend.service.ImportacionService;
 import org.surta.backend.service.ProductoService;
 
 import java.util.List;
@@ -20,6 +25,7 @@ import java.util.UUID;
 public class ProductoController {
 
     private final ProductoService productoService;
+    private final ImportacionService importacionService;
 
     /** Sin q devuelve los favoritos. */
     @GetMapping
@@ -58,5 +64,13 @@ public class ProductoController {
     public ProductoResponse actualizar(@PathVariable UUID id, @Valid @RequestBody ProductoRequest request) {
         if (!id.equals(request.id())) throw new ReglaNegocioException("El id de la URL no coincide con el del cuerpo");
         return productoService.actualizar(id, request);
+    }
+
+    /** Catálogo de otro sistema (Excel/CSV de Tiendatek leído en el navegador): crea o actualiza precios. */
+    @PostMapping("/importar")
+    @PreAuthorize("hasRole('DUENO')")
+    public ImportacionResponse importar(@AuthenticationPrincipal Jwt jwt,
+                                        @Valid @RequestBody ImportarProductosRequest request) {
+        return importacionService.importar(UUID.fromString(jwt.getSubject()), request);
     }
 }

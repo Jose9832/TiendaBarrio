@@ -40,3 +40,28 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; marg
   .chip { display: inline-block; border-radius: 9999px; padding: 0.125rem 0.5rem; font-size: 0.75rem; font-weight: 600; }
   .etiqueta { display: block; font-size: 0.875rem; font-weight: 500; color: #44403c; margin-bottom: 0.25rem; }
 }
+
+/* ---------- Tirilla para impresora térmica (58 / 80 mm) ----------
+   La tirilla vive en #zona-impresion (fuera de #root). En pantalla no se ve; al imprimir
+   solo se imprime ella: sin menús, botones ni márgenes, negro puro y letra monoespaciada. */
+#zona-impresion { display: none; }
+@media print {
+  @page { margin: 0; }
+  html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+  body > *:not(#zona-impresion) { display: none !important; }
+  #zona-impresion { display: block; }
+}
+.tirilla {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+  color: #000; background: #fff; line-height: 1.25; padding: 2mm 0;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.tirilla.papel-80 { width: 72mm; font-size: 12px; }
+.tirilla.papel-58 { width: 48mm; font-size: 10.5px; }
+.tirilla * { color: #000 !important; }
+.tirilla .centro { text-align: center; }
+.tirilla .fila { display: flex; justify-content: space-between; gap: 2mm; }
+.tirilla .fila > :last-child { white-space: nowrap; }
+.tirilla .raya { border-top: 1px dashed #000; margin: 1.5mm 0; }
+.tirilla .grande { font-size: 1.25em; font-weight: 700; }
+.tirilla .negrita { font-weight: 700; }

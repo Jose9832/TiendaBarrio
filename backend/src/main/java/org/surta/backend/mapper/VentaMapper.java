@@ -24,7 +24,8 @@ public final class VentaMapper {
                 v.getAnuladaEn(),
                 v.getDetalles().stream()
                         .map(d -> new VentaResponse.Detalle(d.getProductoId(), d.getDescripcion(),
-                                d.getCantidad(), d.getPrecioUnitario(), d.getSubtotal()))
+                                d.getCantidad(), d.getPrecioUnitario(), d.getSubtotal(), d.getModalidad(),
+                                d.getUnidadesPorEmpaque(), d.getNombreEmpaque()))
                         .toList(),
                 v.getPagos().stream().map(VentaMapper::pago).toList());
     }

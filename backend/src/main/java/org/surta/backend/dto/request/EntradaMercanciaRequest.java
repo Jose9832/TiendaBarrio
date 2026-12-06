@@ -21,6 +21,15 @@ public record EntradaMercanciaRequest(
         @NotEmpty List<@Valid Item> items,
         @Size(max = 500) String nota
 ) {
+    /**
+     * porEmpaque = true: cantidad son empaques completos y costoUnitario es el costo de UN empaque;
+     * el backend lo pasa a unidades (stock y costo del producto van siempre por unidad).
+     */
     public record Item(@NotNull UUID productoId, @NotNull @Positive BigDecimal cantidad,
-                       @PositiveOrZero long costoUnitario) {}
+                       @PositiveOrZero long costoUnitario, Boolean porEmpaque) {
+
+        public Item(UUID productoId, BigDecimal cantidad, long costoUnitario) {
+            this(productoId, cantidad, costoUnitario, null);
+        }
+    }
 }

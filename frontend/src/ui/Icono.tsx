@@ -8,6 +8,8 @@ const PATHS = {
   buscar: <><circle cx="11" cy="11" r="8" /><path strokeLinecap="round" d="m21 21-4.34-4.34" /></>,
   mas: <path strokeLinecap="round" d="M12 5v14M5 12h14" />,
   cerrar: <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />,
+  imprimir: <><path strokeLinecap="round" strokeLinejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2" /><rect x="6" y="14" width="12" height="8" /></>,
+  subir: <path strokeLinecap="round" strokeLinejoin="round" d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12" />,
   editar: <path strokeLinecap="round" strokeLinejoin="round" d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7M18.5 2.5a2.121 2.121 0 113 3L12 15l-4 1 1-4 9.5-9.5z" />
 };
 export type NombreIcono = keyof typeof PATHS;

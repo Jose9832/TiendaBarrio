@@ -71,7 +71,16 @@ public class VentaServiceImpl implements VentaService {
                 throw new ReglaNegocioException("Escriba el precio de «" + p.getNombre() + "»");
             if (!p.isPrecioLibre() && (l.precioUnitario() != null || l.descripcion() != null))
                 throw new ReglaNegocioException("El precio de «" + p.getNombre() + "» no se puede cambiar en la venta");
-            long precio = p.isPrecioLibre() ? l.precioUnitario() : p.getPrecioVenta();
+            boolean empaque = l.modalidadOUnidad() == ModalidadVenta.EMPAQUE;
+            if (empaque && !p.isPermiteMenudeo())
+                throw new ReglaNegocioException("«" + p.getNombre() + "» no se vende por empaque");
+            if (empaque && l.cantidad().stripTrailingZeros().scale() > 0)
+                throw new ReglaNegocioException("Los empaques se venden completos: la cantidad debe ser entera");
+            // Con empaque: precio y costo son del empaque, y al inventario salen todas sus unidades.
+            int porEmpaque = empaque ? p.getUnidadesPorEmpaque() : 1;
+            long precio = p.isPrecioLibre() ? l.precioUnitario() : empaque ? p.getPrecioEmpaque() : p.getPrecioVenta();
+            long costo = p.getCosto() * porEmpaque;
+            BigDecimal unidades = l.cantidad().multiply(BigDecimal.valueOf(porEmpaque));
             long sub = l.cantidad().multiply(BigDecimal.valueOf(precio))
                     .setScale(0, RoundingMode.HALF_UP).longValueExact();
 
@@ -81,14 +90,19 @@ public class VentaServiceImpl implements VentaService {
             d.setDescripcion(l.descripcion() == null || l.descripcion().isBlank() ? null : l.descripcion().trim());
             d.setCantidad(l.cantidad());
             d.setPrecioUnitario(precio);
-            d.setCostoUnitario(p.getCosto());
+            d.setCostoUnitario(costo);
             d.setSubtotal(sub);
+            d.setModalidad(l.modalidadOUnidad());
+            if (empaque) {
+                d.setUnidadesPorEmpaque(porEmpaque);
+                d.setNombreEmpaque(p.getNombreEmpaque());
+            }
             venta.agregarDetalle(d);
             subtotal += sub;
 
             // Se puede vender sin stock: el stock queda negativo. «Varios» no lleva inventario.
             if (!p.isPrecioLibre())
-                movimientos.save(movimiento(p.getId(), usuarioId, TipoMovimiento.VENTA, l.cantidad().negate(),
+                movimientos.save(movimiento(p.getId(), usuarioId, TipoMovimiento.VENTA, unidades.negate(),
                         p.getCosto(), ahora, "venta:" + venta.getId()));
         }
 

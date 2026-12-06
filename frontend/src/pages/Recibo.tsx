@@ -1,26 +1,31 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/api";
 import type { Venta } from "../api/types";
 import logo from "../assets/logo.jpg";
-import { cantidad, celularWhatsApp, cop, fechaHora, idCorto, MEDIO } from "../lib/format";
+import { celularWhatsApp, cop, fechaHora, idCorto, MEDIO } from "../lib/format";
+import { cantidadLinea, detalleLinea } from "../lib/venta";
+import { type DatosTicket, guardarPapel, type Papel, papelGuardado, ZonaImpresion } from "../ui/ReciboTicket";
 import { type DatosRecibo, reciboPng } from "../lib/reciboPng";
 import { TIENDA } from "../lib/tienda";
 import { useCatalogo, useUsuarios } from "../lib/queries";
 import { useSesion } from "../store/sesion";
 import { abrirModal, avisar, cerrarModal } from "../store/ui";
+import { Icono } from "../ui/Icono";
 
-export function abrirRecibo(venta: Venta) {
-  abrirModal({ titulo: "Recibo", subtitulo: `Venta #${idCorto(venta.id)}`, ancho: "max-w-2xl", contenido: <Recibo venta={venta} /> });
+/** imprimir: manda la tirilla a la impresora apenas abre (reimprimir desde Ventas). */
+export function abrirRecibo(venta: Venta, imprimir = false) {
+  abrirModal({ titulo: "Recibo", subtitulo: `Venta #${idCorto(venta.id)}`, ancho: "max-w-2xl", contenido: <Recibo venta={venta} imprimir={imprimir} /> });
 }
 
-function Recibo({ venta }: { venta: Venta }) {
+function Recibo({ venta, imprimir }: { venta: Venta; imprimir: boolean }) {
   const { mapa } = useCatalogo();
   const sesion = useSesion((s) => s.sesion);
   const usuarios = useUsuarios().data;
   const cliente = useQuery({ queryKey: ["cliente", venta.clienteId], queryFn: () => api.cliente(venta.clienteId!), enabled: !!venta.clienteId }).data;
   const [celular, setCelular] = useState<string | null>(null);
   const [pista, setPista] = useState("");
+  const [papel, setPapel] = useState<Papel>(papelGuardado);
 
   const cajero = venta.usuarioId === sesion?.usuarioId ? sesion.nombre : usuarios?.find((u) => u.id === venta.usuarioId)?.nombre ?? "—";
   const r: DatosRecibo = {
@@ -29,7 +34,7 @@ function Recibo({ venta }: { venta: Venta }) {
       const p = mapa.get(d.productoId);
       return {
         nombre: d.descripcion || p?.nombre || "Producto",
-        detalle: p?.precioLibre ? (d.descripcion ? p.nombre : "Precio libre") : p?.unidad === "LB" ? `${cantidad(d.cantidad)} lb x ${cop(d.precioUnitario)}` : `${cantidad(d.cantidad)} und x ${cop(d.precioUnitario)}`,
+        detalle: p?.precioLibre ? (d.descripcion ? p.nombre : "Precio libre") : detalleLinea(d, p),
         subtotal: d.subtotal
       };
     }),
@@ -40,6 +45,29 @@ function Recibo({ venta }: { venta: Venta }) {
     debeHoy: venta.clienteId && cliente ? cliente.saldo : null
   };
   const tel = celular ?? cliente?.telefono ?? "";
+
+  const ticket: DatosTicket = {
+    numero: r.numero, fecha: r.fecha, cajero: r.cajero, anulada: r.anulada,
+    lineas: venta.detalles.map((d) => {
+      const p = mapa.get(d.productoId);
+      return {
+        cantidad: p?.precioLibre ? "1" : cantidadLinea(d, p),
+        descripcion: d.descripcion || p?.nombre || "Producto",
+        precioUnitario: p?.precioLibre ? null : d.precioUnitario, subtotal: d.subtotal
+      };
+    }),
+    subtotal: r.subtotal, redondeo: r.redondeo, total: r.total,
+    medio: venta.pagos.length > 1 ? "Mixto" : MEDIO[venta.pagos[0]?.medio ?? "EFECTIVO"],
+    pagos: r.pagos, debeHoy: r.debeHoy
+  };
+  // Con fiado se espera a tener el saldo del vecino para que salga en la tirilla.
+  const listo = !venta.clienteId || !!cliente;
+  useEffect(() => {
+    if (!imprimir || !listo) return;
+    const t = setTimeout(() => window.print(), 250);
+    return () => clearTimeout(t);
+  }, [imprimir, listo]);
+  const cambiarPapel = (v: Papel) => { setPapel(v); guardarPapel(v); };
 
   async function png() {
     const img = new Image(); img.src = logo;
@@ -92,10 +120,22 @@ function Recibo({ venta }: { venta: Venta }) {
             {r.pagos.map((p, i) => <div key={i} className="flex justify-between"><span>{p.texto}:</span><span className="tabular-nums">{cop(p.monto)}</span></div>)}
             {r.debeHoy !== null && <div className="flex justify-between pt-1 font-bold"><span>Lo que debe hoy:</span><span className="tabular-nums">{cop(r.debeHoy)}</span></div>}
           </div>
-          <p className="text-center text-stone-600">¡Gracias por su compra, vecino!</p>
+          <p className="text-center text-stone-600">{TIENDA.pie}</p>
         </div>
       </div>
       <div className="space-y-3">
+        <ZonaImpresion d={ticket} papel={papel} />
+        <div className="space-y-2.5 rounded-2xl border border-stone-200 bg-stone-50 p-3.5">
+          <p className="text-xs font-bold text-stone-700">Impresora térmica</p>
+          <div className="flex gap-1.5" role="group" aria-label="Ancho del papel">
+            {([58, 80] as Papel[]).map((v) => (
+              <button key={v} type="button" onClick={() => cambiarPapel(v)} className={`flex-1 cursor-pointer rounded-lg border px-2 py-1.5 text-xs font-semibold ${papel === v ? "border-zinc-900 bg-zinc-900 text-white" : "border-stone-300 bg-white text-stone-700"}`}>{v} mm</button>
+            ))}
+          </div>
+          <button type="button" autoFocus onClick={() => window.print()} disabled={!listo} className="boton-primario w-full text-base">
+            <Icono nombre="imprimir" className="size-5" /> Imprimir recibo
+          </button>
+        </div>
         <div className="space-y-2.5 rounded-2xl border border-stone-200 bg-stone-50 p-3.5">
           <p className="text-xs font-bold text-stone-700">Recibo en imagen</p>
           <div><label className="mb-1 block text-[11px] font-semibold text-stone-600" htmlFor="wa">Celular WhatsApp (opcional)</label>
