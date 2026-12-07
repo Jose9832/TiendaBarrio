@@ -15,8 +15,9 @@ FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
 
-# El plan gratis de Render trae 512 MB: que Java use hasta el 75 % y un recolector sencillo.
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+UseSerialGC"
+# El plan gratis de Render trae 512 MB y poca CPU: que Java use hasta el 75 %, un recolector sencillo
+# y solo el primer nivel del compilador JIT (arranca bastante más rápido; para una tienda alcanza).
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k"
 EXPOSE 8080
 
 # Render entrega la base como DB_HOST/DB_PORT/DB_NAME (ver render.yaml); aquí se arma la URL JDBC.

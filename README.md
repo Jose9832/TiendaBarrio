@@ -223,3 +223,9 @@ Estilo minimalista: tarjetas planas, fuente Figtree, números tabulares, zonas t
 3. Al publicar, copiar la dirección de Vercel y ponerla en `POS_CORS_ORIGENES` en Render (guardar reinicia el servicio).
 
 Limitaciones del plan gratis: el backend se duerme tras 15 min sin uso (el primer ingreso tarda cerca de un minuto). Para la tienda en uso real conviene un plan pago sin esa espera.
+
+**Que no se duerma:** `.github/workflows/mantener-despierto.yml` toca `GET /api/salud` (público, no usa la base)
+cada 10 minutos entre 5 a. m. y 11 p. m. de Colombia. Funciona solo desde `main`; se apaga en GitHub →
+Actions → «Mantener despierto» → *Disable*. Las horas gratis de Render (750 al mes) son por cuenta: con este horario
+el backend usa unas 560, así que otro servicio gratis en la misma cuenta debe dormir el resto del tiempo.
+Además, la pantalla de login llama a `/api/salud` al abrir, para ir despertando el servidor mientras se escribe la clave.

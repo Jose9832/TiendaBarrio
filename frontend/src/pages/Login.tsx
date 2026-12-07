@@ -1,7 +1,7 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/api";
-import { ApiError } from "../api/client";
+import { ApiError, despertarServidor } from "../api/client";
 import logo from "../assets/logo.jpg";
 import { TIENDA } from "../lib/tienda";
 import { useSesion } from "../store/sesion";
@@ -14,6 +14,16 @@ export default function Login() {
   const [clave, setClave] = useState("");
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const [lento, setLento] = useState(false);
+
+  // Apenas abre el login se despierta el servidor: cuando termine de escribir ya está listo.
+  useEffect(() => { despertarServidor(); }, []);
+  // Si tarda, decir por qué en vez de dejar a la persona mirando «Entrando…».
+  useEffect(() => {
+    if (!enviando) { setLento(false); return; }
+    const t = setTimeout(() => setLento(true), 4000);
+    return () => clearTimeout(t);
+  }, [enviando]);
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
@@ -46,6 +56,11 @@ export default function Login() {
           <label className="etiqueta" htmlFor="clave">Contraseña</label>
           <input id="clave" type="password" className="campo" autoComplete="current-password" required value={clave} onChange={(e) => setClave(e.target.value)} />
         </div>
+        {lento && !error && (
+          <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            El servidor se está despertando (pasa cuando lleva un rato sin uso). Puede tardar hasta un minuto; no cierre la página.
+          </p>
+        )}
         {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700">{error}</p>}
         <button type="submit" disabled={enviando} className="boton-primario w-full">{enviando ? "Entrando…" : "Entrar"}</button>
       </form>

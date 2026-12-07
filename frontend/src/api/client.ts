@@ -27,6 +27,14 @@ interface Opciones {
   sin401Global?: boolean;
 }
 
+/**
+ * Toca el backend sin esperar respuesta (no lleva token ni usa la base). En el plan gratis de Render
+ * el servidor se duerme a los 15 min sin uso: así se despierta mientras la persona escribe su clave.
+ */
+export function despertarServidor() {
+  fetch(`${BASE}/api/salud`).catch(() => { /* si no responde, el login lo dirá */ });
+}
+
 export async function http<T>(metodo: string, ruta: string, cuerpo?: unknown, op: Opciones = {}): Promise<T> {
   const token = useSesion.getState().sesion?.token;
   const headers: Record<string, string> = {};

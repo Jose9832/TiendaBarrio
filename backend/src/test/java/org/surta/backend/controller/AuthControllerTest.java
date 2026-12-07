@@ -46,4 +46,11 @@ class AuthControllerTest extends ApiTest {
     void con_token_valido_entra() throws Exception {
         enviar(get("/api/productos"), cajero).andExpect(status().isOk());
     }
+
+    @Test
+    void salud_responde_sin_token() throws Exception {
+        enviar(get("/api/salud"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("ok"));
+    }
 }
