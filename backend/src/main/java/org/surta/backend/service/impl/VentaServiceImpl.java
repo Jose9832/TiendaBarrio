@@ -79,7 +79,7 @@ public class VentaServiceImpl implements VentaService {
             // Con empaque: precio y costo son del empaque, y al inventario salen todas sus unidades.
             int porEmpaque = empaque ? p.getUnidadesPorEmpaque() : 1;
             long precio = p.isPrecioLibre() ? l.precioUnitario() : empaque ? p.getPrecioEmpaque() : p.getPrecioVenta();
-            long costo = p.getCosto() * porEmpaque;
+            long costo = p.costoParaCantidad(BigDecimal.valueOf(porEmpaque));
             BigDecimal unidades = l.cantidad().multiply(BigDecimal.valueOf(porEmpaque));
             long sub = l.cantidad().multiply(BigDecimal.valueOf(precio))
                     .setScale(0, RoundingMode.HALF_UP).longValueExact();

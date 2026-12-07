@@ -5,6 +5,7 @@ import { normalizar } from "./format";
 
 export type Campo = "codigoBarras" | "nombre" | "categoria" | "unidad" | "precioVenta" | "costo" | "stock";
 export type Mapeo = Record<Campo, number | null>;
+export type CeldaCatalogo = string | number;
 
 export const CAMPOS: { campo: Campo; titulo: string; obligatorio?: boolean }[] = [
   { campo: "codigoBarras", titulo: "Código" },
@@ -29,14 +30,14 @@ const ALIAS: Record<Campo, string[]> = {
 
 const limpio = (s: unknown) => normalizar(String(s ?? "")).replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 
-/** Lee .xlsx o .csv y devuelve las filas como texto. */
-export async function leerArchivo(archivo: File): Promise<string[][]> {
+/** Las celdas numéricas de Excel conservan su valor original. */
+export async function leerArchivo(archivo: File): Promise<CeldaCatalogo[][]> {
   const nombre = archivo.name.toLowerCase();
   if (nombre.endsWith(".xls")) throw new Error("Los archivos .xls (Excel 97-2003) no se pueden leer. Ábralo en Excel y guárdelo como .xlsx o .csv.");
   if (nombre.endsWith(".xlsx")) {
     const { readSheet } = await import("read-excel-file/browser");
     const filas = await readSheet(archivo);
-    return filas.map((f) => f.map((c) => (c == null ? "" : c instanceof Date ? c.toISOString().slice(0, 10) : String(c))));
+    return filas.map((f) => f.map((c) => (typeof c === "number" ? c : c instanceof Date ? c.toISOString().slice(0, 10) : String(c ?? ""))));
   }
   const bytes = await archivo.arrayBuffer();
   let texto = new TextDecoder("utf-8").decode(bytes);
@@ -44,11 +45,18 @@ export async function leerArchivo(archivo: File): Promise<string[][]> {
   return leerCsv(texto.replace(/^﻿/, ""));
 }
 
-/** CSV con comillas; el separador (; , o tabulador) es el que más aparece en una de las primeras líneas. */
+/** Busca encabezados reconocibles sin contar separadores dentro de comillas. */
 export function leerCsv(texto: string): string[][] {
-  const primeras = texto.split(/\r?\n/, 15);
-  const veces = (sep: string) => Math.max(...primeras.map((l) => l.split(sep).length - 1));
-  const sep = [";", "\t", ","].map((s) => ({ s, n: veces(s) })).sort((a, b) => b.n - a.n)[0].s;
+  const opciones = [";", "\t", ","].map((sep) => {
+    const filas = separarCsv(texto, sep, 15);
+    const { encabezado, mapeo } = detectar(filas);
+    return { sep, puntos: Object.values(mapeo).filter((i) => i !== null).length, columnas: filas[encabezado]?.length ?? 0 };
+  });
+  opciones.sort((a, b) => b.puntos - a.puntos || b.columnas - a.columnas);
+  return separarCsv(texto, opciones[0].sep);
+}
+
+function separarCsv(texto: string, sep: string, limite = Infinity): string[][] {
   const filas: string[][] = [];
   let fila: string[] = [], celda = "", comillas = false;
   for (let i = 0; i < texto.length; i++) {
@@ -61,7 +69,10 @@ export function leerCsv(texto: string): string[][] {
     else if (c === sep) { fila.push(celda); celda = ""; }
     else if (c === "\n" || c === "\r") {
       if (c === "\r" && texto[i + 1] === "\n") i++;
-      fila.push(celda); filas.push(fila); fila = []; celda = "";
+      fila.push(celda);
+      if (fila.some((c) => c.trim() !== "")) filas.push(fila);
+      if (filas.length === limite) return filas;
+      fila = []; celda = "";
     } else celda += c;
   }
   if (celda || fila.length) { fila.push(celda); filas.push(fila); }
@@ -69,7 +80,7 @@ export function leerCsv(texto: string): string[][] {
 }
 
 /** Busca la fila de encabezados en las primeras 15 (algunas exportaciones traen títulos arriba) y adivina las columnas. */
-export function detectar(filas: string[][]): { encabezado: number; mapeo: Mapeo } {
+export function detectar(filas: CeldaCatalogo[][]): { encabezado: number; mapeo: Mapeo } {
   let mejor = { encabezado: 0, mapeo: vacio(), puntos: -1 };
   filas.slice(0, 15).forEach((f, i) => {
     const m = adivinar(f);
@@ -81,7 +92,7 @@ export function detectar(filas: string[][]): { encabezado: number; mapeo: Mapeo 
 
 const vacio = (): Mapeo => ({ codigoBarras: null, nombre: null, categoria: null, unidad: null, precioVenta: null, costo: null, stock: null });
 
-function adivinar(encabezados: string[]): Mapeo {
+function adivinar(encabezados: CeldaCatalogo[]): Mapeo {
   const m = vacio();
   const usados = new Set<number>();
   const cabs = encabezados.map(limpio);
@@ -102,7 +113,8 @@ function adivinar(encabezados: string[]): Mapeo {
  * Números como los escribe la gente: «$ 2.400», «2,400.00», «2.400,50», «24».
  * El último separador que aparece es el decimal, salvo que solo agrupe miles (1.250.000).
  */
-export function numero(texto: string | null | undefined): number | null {
+export function numero(texto: CeldaCatalogo | null | undefined): number | null {
+  if (typeof texto === "number") return Number.isFinite(texto) ? texto : null;
   let s = String(texto ?? "").replace(/[^\d.,-]/g, "");
   if (!s || s === "-") return null;
   const punto = s.lastIndexOf("."), coma = s.lastIndexOf(",");
@@ -118,13 +130,26 @@ export function numero(texto: string | null | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-const texto = (f: string[], i: number | null) => (i === null ? null : (f[i] ?? "").trim() || null);
-const plata = (f: string[], i: number | null) => { const n = i === null ? null : numero(f[i]); return n === null ? null : Math.round(n); };
+const texto = (f: CeldaCatalogo[], i: number | null) => (i === null ? null : String(f[i] ?? "").trim() || null);
+const plata = (f: CeldaCatalogo[], i: number | null) => { const n = i === null ? null : numero(f[i]); return n === null ? null : Math.round(n); };
+
+function existencia(celda: CeldaCatalogo | undefined): number | null {
+  if (typeof celda === "number") return numero(celda);
+  const valor = celda?.trim();
+  if (!valor) return null;
+  // Una sola coma o punto siempre indica decimales, incluso con tres cifras.
+  if (/^-?\d+(?:[.,]\d+)?$/.test(valor)) {
+    return numero(Number(valor.replace(",", ".")));
+  }
+  const agrupado = /^-?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(valor)
+    || /^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(valor);
+  return agrupado ? numero(valor) : null;
+}
 
 /** Convierte las filas del archivo (después del encabezado) en filas para el backend. fila = número de fila en el archivo. */
-export function aFilas(filas: string[][], encabezado: number, m: Mapeo): FilaImportacion[] {
+export function aFilas(filas: CeldaCatalogo[][], encabezado: number, m: Mapeo): FilaImportacion[] {
   return filas.slice(encabezado + 1).map((f, i) => {
-    const stock = m.stock === null ? null : numero(f[m.stock]);
+    const stock = m.stock === null ? null : existencia(f[m.stock]);
     let codigo = texto(f, m.codigoBarras);
     if (codigo && /^\d+(\.0+)?$/.test(codigo)) codigo = codigo.replace(/\.0+$/, ""); // 7702001.0 de Excel → 7702001
     return {

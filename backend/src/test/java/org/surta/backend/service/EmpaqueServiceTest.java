@@ -137,6 +137,25 @@ class EmpaqueServiceTest extends IntegrationTest {
     }
 
     @Test
+    void conserva_el_importe_de_una_compra_por_empaque_aunque_el_costo_unitario_se_redondee() {
+        var compra = new EntradaMercanciaRequest(UUID.randomUUID(), null,
+                List.of(new EntradaMercanciaRequest.Item(huevo, BigDecimal.ONE, 10_000, true)), null);
+        var registrada = inventarioService.registrarEntrada(dueno.getId(), compra);
+        assertEquals(10_000, registrada.costoTotal());
+        assertEquals(333, registrada.items().getFirst().costoUnitario());
+
+        UUID id = vender("1", ModalidadVenta.EMPAQUE, 16_500).id();
+        var detalle = ventas.findById(id).orElseThrow().getDetalles().getFirst();
+        assertEquals(10_000, detalle.getCostoUnitario());
+
+        inventarioService.registrarEntrada(dueno.getId(), new EntradaMercanciaRequest(UUID.randomUUID(), null,
+                List.of(new EntradaMercanciaRequest.Item(huevo, BigDecimal.ONE, 400)), null));
+        assertEquals(10_000, inventarioService.registrarEntrada(dueno.getId(), compra).costoTotal());
+        var segundaVenta = ventas.findById(vender("1", ModalidadVenta.EMPAQUE, 16_500).id()).orElseThrow();
+        assertEquals(12_000, segundaVenta.getDetalles().getFirst().getCostoUnitario());
+    }
+
+    @Test
     void la_ganancia_del_empaque_usa_el_costo_de_todas_sus_unidades() {
         UUID id = vender("1", ModalidadVenta.EMPAQUE, 16_500).id();
         var detalle = ventas.findById(id).orElseThrow().getDetalles().getFirst();

@@ -12,6 +12,7 @@ import org.surta.backend.repository.ProductoRepository;
 import org.surta.backend.service.ImportacionService;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.*;
 
@@ -30,6 +31,7 @@ public class ImportacionServiceImpl implements ImportacionService {
     private static final int MAX_NOMBRE = 120;
     private static final int MAX_CODIGO = 60;
     private static final int MAX_CATEGORIA = 80;
+    private static final BigDecimal MAX_STOCK = new BigDecimal("999999999.999");
 
     private final ProductoRepository productos;
     private final CategoriaRepository categorias;
@@ -41,8 +43,7 @@ public class ImportacionServiceImpl implements ImportacionService {
         Instant ahora = Instant.now();
         String referencia = "importacion:" + request.id();
         Map<String, Categoria> categoriasPorNombre = new HashMap<>();
-        // Filas repetidas en el mismo archivo apuntan al producto ya visto (no se crea dos veces).
-        Map<String, Producto> vistos = new HashMap<>();
+        Map<String, Producto> porCodigo = new HashMap<>();
 
         int creados = 0, actualizados = 0, sinCambios = 0;
         List<ImportacionResponse.Error> errores = new ArrayList<>();
@@ -56,20 +57,47 @@ public class ImportacionServiceImpl implements ImportacionService {
                 continue;
             }
 
-            Producto p = buscar(codigo, nombre, vistos);
-            if (p == null && codigo == null && nombre != null) {
+            Producto p = codigo == null ? null : porCodigo.get(codigo);
+            if (p == null && codigo != null) p = productos.findByCodigoBarras(codigo).orElse(null);
+            if (p == null && nombre != null) {
                 List<Producto> mismos = productos.findByNombreNormalizado(nombre);
-                if (mismos.size() > 1) {
+                if (mismos.size() == 1) {
+                    Producto unico = mismos.getFirst();
+                    if (codigo == null || unico.getCodigoBarras() == null) p = unico;
+                } else if (mismos.size() > 1 && codigo == null) {
                     errores.add(new ImportacionResponse.Error(f.fila(), nombre,
                             "Hay " + mismos.size() + " productos con este nombre; agregue el código de barras"));
                     continue;
                 }
             }
 
+            MedidaImportada medida = medida(f.unidad());
+            if (p != null && medida.unidad == UnidadMedida.LB && p.getUnidad() != UnidadMedida.LB) {
+                errores.add(new ImportacionResponse.Error(f.fila(), nombre,
+                        "La unidad de peso no coincide con la del producto existente"));
+                continue;
+            }
+            Long precio;
+            Long costo;
+            BigDecimal stock;
+            try {
+                precio = medida.importePorUnidad(f.precioVenta());
+                costo = medida.importePorUnidad(f.costo());
+                stock = medida.existencia(f.stock());
+            } catch (ArithmeticException e) {
+                errores.add(new ImportacionResponse.Error(f.fila(), nombre, "Precio o costo fuera de rango al convertir la unidad"));
+                continue;
+            }
+            if (precio == 0 || (p == null && stock != null && stock.compareTo(MAX_STOCK) > 0)) {
+                errores.add(new ImportacionResponse.Error(f.fila(), nombre,
+                        precio == 0 ? "El precio por libra se redondea a $0" : "Existencia fuera de rango"));
+                continue;
+            }
+
             if (p != null) {
                 boolean cambio = false;
-                if (p.getPrecioVenta() != f.precioVenta()) { p.setPrecioVenta(f.precioVenta()); cambio = true; }
-                if (f.costo() != null && f.costo() > 0 && p.getCosto() != f.costo()) { p.setCosto(f.costo()); cambio = true; }
+                if (p.getPrecioVenta() != precio) { p.setPrecioVenta(precio); cambio = true; }
+                if (costo != null && costo > 0 && p.getCosto() != costo) { p.setCosto(costo); cambio = true; }
                 if (codigo != null && p.getCodigoBarras() == null) { p.setCodigoBarras(codigo); cambio = true; }
                 if (!p.isActivo()) { p.setActivo(true); cambio = true; }
                 if (cambio) actualizados++; else sinCambios++;
@@ -82,19 +110,18 @@ public class ImportacionServiceImpl implements ImportacionService {
                 p.setId(UUID.randomUUID());
                 p.setNombre(nombre);
                 p.setCodigoBarras(codigo);
-                p.setPrecioVenta(f.precioVenta());
-                p.setCosto(f.costo() == null ? 0 : f.costo());
+                p.setPrecioVenta(precio);
+                p.setCosto(costo == null ? 0 : costo);
                 p.setCategoria(categoria(limpiar(f.categoria()), categoriasPorNombre));
-                p.setUnidad(unidad(f.unidad()));
+                p.setUnidad(medida.unidad);
                 productos.save(p);
-                if (f.stock() != null && f.stock().signum() > 0) {
+                if (stock != null && stock.signum() > 0) {
                     movimientos.save(new MovimientoInventario(UUID.randomUUID(), p.getId(), null, usuarioId,
-                            TipoMovimiento.INICIAL, f.stock(), p.getCosto(), ahora, referencia, "Importado"));
+                            TipoMovimiento.INICIAL, stock, p.getCosto(), ahora, referencia, "Importado"));
                 }
                 creados++;
             }
-            if (codigo != null) vistos.put("c:" + codigo, p);
-            vistos.put("n:" + p.getNombre().trim().toLowerCase(Locale.ROOT), p);
+            if (codigo != null) porCodigo.put(codigo, p);
         }
         return new ImportacionResponse(creados, actualizados, sinCambios, errores);
     }
@@ -110,24 +137,6 @@ public class ImportacionServiceImpl implements ImportacionService {
         return null;
     }
 
-    private Producto buscar(String codigo, String nombre, Map<String, Producto> vistos) {
-        if (codigo != null) {
-            Producto p = vistos.get("c:" + codigo);
-            if (p != null) return p;
-            Optional<Producto> porCodigo = productos.findByCodigoBarras(codigo);
-            if (porCodigo.isPresent()) return porCodigo.get();
-        }
-        if (nombre == null) return null;
-        Producto p = vistos.get("n:" + nombre.toLowerCase(Locale.ROOT));
-        if (p != null) return p;
-        List<Producto> mismos = productos.findByNombreNormalizado(nombre);
-        if (mismos.size() != 1) return null;
-        Producto unico = mismos.getFirst();
-        // Con código en el archivo, solo se toma por nombre si el producto aún no tiene otro código.
-        if (codigo != null && unico.getCodigoBarras() != null && !unico.getCodigoBarras().equals(codigo)) return null;
-        return unico;
-    }
-
     private Categoria categoria(String nombre, Map<String, Categoria> cache) {
         if (nombre == null) return null;
         String recortado = nombre.length() > MAX_CATEGORIA ? nombre.substring(0, MAX_CATEGORIA) : nombre;
@@ -140,15 +149,38 @@ public class ImportacionServiceImpl implements ImportacionService {
                 }));
     }
 
-    /** Lo que se vende al peso (KG, gramos, «GRAMAJE», libra) entra por libra; lo demás por unidad. */
-    static UnidadMedida unidad(String texto) {
+    private static MedidaImportada medida(String texto) {
         String t = limpiar(texto);
-        if (t == null) return UnidadMedida.UND;
+        if (t == null) return MedidaImportada.UNIDAD;
         String u = t.toUpperCase(Locale.ROOT).replaceAll("[^A-Z]", "");
         return switch (u) {
-            case "LB", "LIBRA", "LIBRAS", "KG", "KILO", "KILOS", "KILOGRAMO", "G", "GR", "GRAMO", "GRAMOS", "GRAMAJE", "PESO", "ALPESO" -> UnidadMedida.LB;
-            default -> UnidadMedida.UND;
+            case "KG", "KILO", "KILOS", "KILOGRAMO", "KILOGRAMOS" -> MedidaImportada.KILOGRAMO;
+            case "G", "GR", "GRAMO", "GRAMOS" -> MedidaImportada.GRAMO;
+            case "LB", "LIBRA", "LIBRAS", "GRAMAJE", "PESO", "ALPESO" -> MedidaImportada.LIBRA;
+            default -> MedidaImportada.UNIDAD;
         };
+    }
+
+    private enum MedidaImportada {
+        UNIDAD(UnidadMedida.UND, "1"), LIBRA(UnidadMedida.LB, "1"),
+        KILOGRAMO(UnidadMedida.LB, "2"), GRAMO(UnidadMedida.LB, "0.002");
+
+        private final UnidadMedida unidad;
+        private final BigDecimal librasPorMedida;
+
+        MedidaImportada(UnidadMedida unidad, String librasPorMedida) {
+            this.unidad = unidad;
+            this.librasPorMedida = new BigDecimal(librasPorMedida);
+        }
+
+        Long importePorUnidad(Long importe) {
+            return importe == null ? null
+                    : BigDecimal.valueOf(importe).divide(librasPorMedida, 0, RoundingMode.HALF_UP).longValueExact();
+        }
+
+        BigDecimal existencia(BigDecimal cantidad) {
+            return cantidad == null ? null : cantidad.multiply(librasPorMedida).setScale(3, RoundingMode.HALF_UP);
+        }
     }
 
     private static String limpiar(String s) {

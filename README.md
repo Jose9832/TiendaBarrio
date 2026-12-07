@@ -187,10 +187,14 @@ Inventario → **Importar desde Excel/CSV** (solo la dueña). Sirve para traer e
 
 Reglas (`POST /api/productos/importar`, JSON con las filas ya leídas en el navegador):
 
-- Se busca cada fila por **código de barras** y, si no tiene, por **nombre exacto** (sin importar mayúsculas).
+- Se busca cada fila por **código de barras** y luego por **nombre exacto** (sin importar mayúsculas). Un código nuevo
+  solo se asigna por nombre cuando hay un único producto con ese nombre y todavía no tiene código.
 - Si existe: se actualizan **precio de venta** y **costo** (si viene); el stock **no** se toca.
 - Si no existe: se crea el producto (y la categoría si hace falta) y su existencia entra con un movimiento `INICIAL`.
-  Con la columna *Unidad*, lo que se pesa (KG, G, GRAMAJE, LB) entra **por libra**; lo demás (PZA, UND…) por unidad.
+  Para `KG` o `G`, escriba el precio, el costo y la existencia en esa medida. Se convierten a **libras de 500 g**
+  (precio y costo al peso colombiano más cercano, existencia a tres decimales). `LB`, `GRAMAJE` y `PESO` se leen
+  como valores ya expresados por libra. En CSV, escriba la existencia sin separador de miles, por ejemplo `1,125`
+  o `1.125` para una unidad y 125 milésimas.
 - Repetir la misma importación no duplica productos ni existencias. Hasta 5.000 filas por envío (el asistente
   divide los archivos más grandes).
 

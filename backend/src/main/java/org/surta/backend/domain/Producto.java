@@ -1,11 +1,13 @@
 package org.surta.backend.domain;
 
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.UUID;
 
 /**
@@ -41,6 +43,15 @@ public class Producto {
 
     @Column(nullable = false)
     private long costo;
+
+    /** Último costo de compra, conservado como cociente cuando se recibió por empaque. */
+    @Column(name = "costo_empaque_compra")
+    @Setter(AccessLevel.NONE)
+    private Long costoEmpaqueCompra;
+
+    @Column(name = "unidades_costo_empaque")
+    @Setter(AccessLevel.NONE)
+    private Integer unidadesCostoEmpaque;
 
     @Column(name = "stock_minimo", nullable = false, precision = 12, scale = 3)
     private BigDecimal stockMinimo = BigDecimal.ZERO;
@@ -83,4 +94,23 @@ public class Producto {
 
     @Version
     private Long version;
+
+    public void setCosto(long costo) {
+        this.costo = costo;
+        costoEmpaqueCompra = null;
+        unidadesCostoEmpaque = null;
+    }
+
+    public void registrarCostoPorEmpaque(long costoEmpaque, int unidades) {
+        costoEmpaqueCompra = costoEmpaque;
+        unidadesCostoEmpaque = unidades;
+        costo = costoParaCantidad(BigDecimal.ONE);
+    }
+
+    public long costoParaCantidad(BigDecimal cantidad) {
+        if (costoEmpaqueCompra == null)
+            return cantidad.multiply(BigDecimal.valueOf(costo)).setScale(0, RoundingMode.HALF_UP).longValueExact();
+        return cantidad.multiply(BigDecimal.valueOf(costoEmpaqueCompra))
+                .divide(BigDecimal.valueOf(unidadesCostoEmpaque), 0, RoundingMode.HALF_UP).longValueExact();
+    }
 }

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.surta.backend.domain.Rol;
 import org.surta.backend.domain.TipoMovimiento;
+import org.surta.backend.domain.UnidadMedida;
 import org.surta.backend.domain.Usuario;
 import org.surta.backend.dto.request.ImportarProductosRequest;
 import org.surta.backend.dto.request.ImportarProductosRequest.Fila;
@@ -109,6 +110,50 @@ class ImportacionServiceTest extends IntegrationTest {
         assertEquals(1, r.actualizados());
         assertEquals(3_100, ficha("Leche").precioVenta());
         assertEquals(0, new BigDecimal("5").compareTo(ficha("Leche").stock()));
+    }
+
+    @Test
+    void no_mezcla_codigos_distintos_ni_actualiza_un_nombre_ambiguo() {
+        ImportacionResponse r = importar(
+                new Fila(2, "111", "Leche", null, 3_000L, null, new BigDecimal("5")),
+                new Fila(3, "222", "Leche", null, 4_000L, null, new BigDecimal("8")),
+                new Fila(4, null, "Leche", null, 9_000L, null, null));
+
+        assertEquals(2, r.creados());
+        assertEquals(0, r.actualizados());
+        assertEquals(4, r.errores().getFirst().fila());
+        var primera = productoService.buscar("111").getFirst();
+        var segunda = productoService.buscar("222").getFirst();
+        assertNotEquals(primera.id(), segunda.id());
+        assertEquals(3_000, primera.precioVenta());
+        assertEquals(4_000, segunda.precioVenta());
+        assertEquals(0, new BigDecimal("5").compareTo(primera.stock()));
+        assertEquals(0, new BigDecimal("8").compareTo(segunda.stock()));
+    }
+
+    @Test
+    void convierte_cantidad_precio_y_costo_de_kilos_y_gramos() {
+        var r = importar(
+                new Fila(2, "111", "Pollo", null, 9_000L, 6_000L, new BigDecimal("10"), "KG"),
+                new Fila(3, "222", "Queso", null, 25L, 18L, new BigDecimal("750"), "G"));
+
+        assertEquals(2, r.creados());
+        var pollo = ficha("Pollo");
+        assertEquals(UnidadMedida.LB, pollo.unidad());
+        assertEquals(4_500, pollo.precioVenta());
+        assertEquals(3_000, pollo.costo());
+        assertEquals(0, new BigDecimal("20").compareTo(pollo.stock()));
+        var queso = ficha("Queso");
+        assertEquals(UnidadMedida.LB, queso.unidad());
+        assertEquals(12_500, queso.precioVenta());
+        assertEquals(9_000, queso.costo());
+        assertEquals(0, new BigDecimal("1.5").compareTo(queso.stock()));
+
+        importar(new Fila(2, "111", "Pollo", null, 10_000L, 8_000L, new BigDecimal("1"), "KG"));
+        var actualizado = ficha("Pollo");
+        assertEquals(5_000, actualizado.precioVenta());
+        assertEquals(4_000, actualizado.costo());
+        assertEquals(0, new BigDecimal("20").compareTo(actualizado.stock()));
     }
 
     @Test

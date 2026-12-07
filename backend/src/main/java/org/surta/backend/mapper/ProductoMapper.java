@@ -27,7 +27,7 @@ public final class ProductoMapper {
         p.setCategoria(categoria);
         p.setProveedorId(r.proveedorId());
         p.setPrecioVenta(r.precioVenta());
-        p.setCosto(r.costo());
+        if (p.getCosto() != r.costo()) p.setCosto(r.costo());
         p.setStockMinimo(r.stockMinimo());
         p.setUnidad(r.unidad());
         p.setFavorito(r.favorito());

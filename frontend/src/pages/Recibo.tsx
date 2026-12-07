@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/api";
 import type { Venta } from "../api/types";
@@ -22,10 +22,12 @@ function Recibo({ venta, imprimir }: { venta: Venta; imprimir: boolean }) {
   const { mapa } = useCatalogo();
   const sesion = useSesion((s) => s.sesion);
   const usuarios = useUsuarios().data;
-  const cliente = useQuery({ queryKey: ["cliente", venta.clienteId], queryFn: () => api.cliente(venta.clienteId!), enabled: !!venta.clienteId }).data;
+  const consultaCliente = useQuery({ queryKey: ["cliente", venta.clienteId], queryFn: () => api.cliente(venta.clienteId!), enabled: !!venta.clienteId });
+  const cliente = consultaCliente.data;
   const [celular, setCelular] = useState<string | null>(null);
   const [pista, setPista] = useState("");
   const [papel, setPapel] = useState<Papel>(papelGuardado);
+  const impreso = useRef(false);
 
   const cajero = venta.usuarioId === sesion?.usuarioId ? sesion.nombre : usuarios?.find((u) => u.id === venta.usuarioId)?.nombre ?? "—";
   const r: DatosRecibo = {
@@ -60,11 +62,15 @@ function Recibo({ venta, imprimir }: { venta: Venta; imprimir: boolean }) {
     medio: venta.pagos.length > 1 ? "Mixto" : MEDIO[venta.pagos[0]?.medio ?? "EFECTIVO"],
     pagos: r.pagos, debeHoy: r.debeHoy
   };
-  // Con fiado se espera a tener el saldo del vecino para que salga en la tirilla.
-  const listo = !venta.clienteId || !!cliente;
+  const listo = !venta.clienteId || !!cliente || consultaCliente.isError || consultaCliente.isPaused;
   useEffect(() => {
-    if (!imprimir || !listo) return;
-    const t = setTimeout(() => window.print(), 250);
+    if (!imprimir || !listo || impreso.current) return;
+    const t = setTimeout(() => {
+      if (!impreso.current) {
+        impreso.current = true;
+        window.print();
+      }
+    }, 250);
     return () => clearTimeout(t);
   }, [imprimir, listo]);
   const cambiarPapel = (v: Papel) => { setPapel(v); guardarPapel(v); };
@@ -132,7 +138,7 @@ function Recibo({ venta, imprimir }: { venta: Venta; imprimir: boolean }) {
               <button key={v} type="button" onClick={() => cambiarPapel(v)} className={`flex-1 cursor-pointer rounded-lg border px-2 py-1.5 text-xs font-semibold ${papel === v ? "border-zinc-900 bg-zinc-900 text-white" : "border-stone-300 bg-white text-stone-700"}`}>{v} mm</button>
             ))}
           </div>
-          <button type="button" autoFocus onClick={() => window.print()} disabled={!listo} className="boton-primario w-full text-base">
+          <button type="button" autoFocus onClick={() => { impreso.current = true; window.print(); }} className="boton-primario w-full text-base">
             <Icono nombre="imprimir" className="size-5" /> Imprimir recibo
           </button>
         </div>

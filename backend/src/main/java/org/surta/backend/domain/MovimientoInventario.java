@@ -51,4 +51,13 @@ public class MovimientoInventario {
     private String referencia;
 
     private String nota;
+
+    /** Total en COP de una compra por empaque, antes de redondear el costo unitario. */
+    @Column(name = "costo_total_compra")
+    private Long costoTotalCompra;
+
+    public MovimientoInventario(UUID id, UUID productoId, UUID proveedorId, UUID usuarioId, TipoMovimiento tipo,
+                                BigDecimal cantidad, Long costoUnitario, Instant fecha, String referencia, String nota) {
+        this(id, productoId, proveedorId, usuarioId, tipo, cantidad, costoUnitario, fecha, referencia, nota, null);
+    }
 }

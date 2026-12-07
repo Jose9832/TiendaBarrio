@@ -4,7 +4,7 @@ import { api } from "../api/api";
 import { ApiError } from "../api/client";
 import type { FilaImportacion, ImportacionResponse } from "../api/types";
 import { cop, uuid } from "../lib/format";
-import { aFilas, CAMPOS, type Campo, descargarPlantilla, detectar, leerArchivo, type Mapeo } from "../lib/importar";
+import { aFilas, CAMPOS, type Campo, type CeldaCatalogo, descargarPlantilla, detectar, leerArchivo, type Mapeo } from "../lib/importar";
 import { abrirModal, cerrarModal } from "../store/ui";
 import { Icono } from "../ui/Icono";
 
@@ -25,7 +25,7 @@ type Paso = 1 | 2 | 3;
 function Importar() {
   const [paso, setPaso] = useState<Paso>(1);
   const [archivo, setArchivo] = useState("");
-  const [filas, setFilas] = useState<string[][]>([]);
+  const [filas, setFilas] = useState<CeldaCatalogo[][]>([]);
   const [encabezado, setEncabezado] = useState(0);
   const [mapeo, setMapeo] = useState<Mapeo | null>(null);
   const [error, setError] = useState("");
@@ -83,7 +83,7 @@ function PasoSubir({ elegir, leyendo, error }: { elegir: (f: File | undefined) =
 }
 
 function PasoMapeo({ archivo, filas, encabezado, mapeo, setMapeo, volver, terminar }: {
-  archivo: string; filas: string[][]; encabezado: number; mapeo: Mapeo; setMapeo: (m: Mapeo) => void;
+  archivo: string; filas: CeldaCatalogo[][]; encabezado: number; mapeo: Mapeo; setMapeo: (m: Mapeo) => void;
   volver: () => void; terminar: (r: ImportacionResponse) => void;
 }) {
   const qc = useQueryClient();
@@ -161,7 +161,8 @@ function PasoMapeo({ archivo, filas, encabezado, mapeo, setMapeo, volver, termin
         </table>
       </div>
       <p className="text-xs text-stone-500">Si el producto ya existe (mismo código de barras o mismo nombre) solo se le actualizan el precio y el costo; su stock no cambia.
-        Los nuevos entran con la existencia del archivo.</p>
+        Los productos nuevos entran con la existencia del archivo. Escriba la existencia sin separador de miles. Para KG o G,
+        indique precio, costo y existencia en esa misma medida. Se convierten a libras de 500 g.</p>
       {error && <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       <div className="flex gap-3">
         <button type="button" onClick={volver} disabled={enviando} className="boton-secundario flex-1">Otro archivo</button>
