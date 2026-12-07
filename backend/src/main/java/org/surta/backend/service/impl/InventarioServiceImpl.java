@@ -58,10 +58,23 @@ public class InventarioServiceImpl implements InventarioService {
                     .orElseThrow(() -> new RecursoNoEncontradoException("Producto", item.productoId()));
             if (p.isPrecioLibre())
                 throw new ReglaNegocioException("«" + p.getNombre() + "» es de precio libre y no lleva inventario");
-            p.setCosto(item.costoUnitario()); // último costo de compra: la ganancia de ventas futuras usa este
+            // El stock siempre se expresa en unidades. La compra guarda el monto de origen.
+            BigDecimal cantidad = item.cantidad();
+            Long costoTotal = null;
+            if (Boolean.TRUE.equals(item.porEmpaque())) {
+                if (!p.isPermiteMenudeo())
+                    throw new ReglaNegocioException("«" + p.getNombre() + "» no tiene empaque configurado");
+                int u = p.getUnidadesPorEmpaque();
+                cantidad = cantidad.multiply(BigDecimal.valueOf(u));
+                p.registrarCostoPorEmpaque(item.costoUnitario(), u);
+                costoTotal = item.cantidad().multiply(BigDecimal.valueOf(item.costoUnitario()))
+                        .setScale(0, RoundingMode.HALF_UP).longValueExact();
+            } else {
+                p.setCosto(item.costoUnitario());
+            }
             nuevos.add(movimientos.save(new MovimientoInventario(UUID.randomUUID(), p.getId(), request.proveedorId(),
-                    usuarioId, TipoMovimiento.COMPRA, item.cantidad(), item.costoUnitario(), ahora, referencia,
-                    request.nota())));
+                    usuarioId, TipoMovimiento.COMPRA, cantidad, p.getCosto(), ahora, referencia,
+                    request.nota(), costoTotal)));
         }
         movimientos.flush(); // el stock que se devuelve debe incluir esta entrada
         return respuesta(request.id(), nuevos);
@@ -73,7 +86,8 @@ public class InventarioServiceImpl implements InventarioService {
         for (MovimientoInventario m : movs) {
             String nombre = productos.findById(m.getProductoId()).map(Producto::getNombre).orElse(null);
             long costo = m.getCostoUnitario() == null ? 0 : m.getCostoUnitario();
-            total += m.getCantidad().multiply(BigDecimal.valueOf(costo)).setScale(0, RoundingMode.HALF_UP).longValueExact();
+            total += m.getCostoTotalCompra() != null ? m.getCostoTotalCompra()
+                    : m.getCantidad().multiply(BigDecimal.valueOf(costo)).setScale(0, RoundingMode.HALF_UP).longValueExact();
             items.add(new EntradaMercanciaResponse.Item(m.getProductoId(), nombre, m.getCantidad(), costo,
                     movimientos.stockActual(m.getProductoId())));
         }
@@ -103,7 +117,7 @@ public class InventarioServiceImpl implements InventarioService {
                 .filter(p -> ultimaVenta.get(p.getId()) == null || ultimaVenta.get(p.getId()).isBefore(desde))
                 .map(p -> {
                     BigDecimal s = stock.get(p.getId());
-                    long quieto = s.multiply(BigDecimal.valueOf(p.getCosto())).setScale(0, RoundingMode.HALF_UP).longValueExact();
+                    long quieto = p.costoParaCantidad(s);
                     return new ProductoSinMovimientoResponse(p.getId(), p.getNombre(), s, ultimaVenta.get(p.getId()), quieto);
                 })
                 .sorted(Comparator.comparingLong(ProductoSinMovimientoResponse::costoInmovilizado).reversed())
@@ -126,7 +140,7 @@ public class InventarioServiceImpl implements InventarioService {
             BigDecimal v = vendido.getOrDefault(p.getId(), BigDecimal.ZERO);
             BigDecimal sugerido = cantidadSugerida(s, p.getStockMinimo(), v);
             if (sugerido.signum() <= 0) continue;
-            long costo = sugerido.multiply(BigDecimal.valueOf(p.getCosto())).longValueExact();
+            long costo = p.costoParaCantidad(sugerido);
             porProveedor.computeIfAbsent(Optional.ofNullable(p.getProveedorId()), k -> new ArrayList<>())
                     .add(new PedidoSugeridoResponse.Item(p.getId(), p.getNombre(), s, p.getStockMinimo(), v,
                             sugerido, p.getCosto(), costo));

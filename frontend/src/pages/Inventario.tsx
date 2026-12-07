@@ -8,6 +8,7 @@ import { useEsDueno } from "../store/sesion";
 import { abrirModal, avisar, cerrarModal } from "../store/ui";
 import { Cargando, Segmentos, Vacio } from "../ui/Comunes";
 import { Icono } from "../ui/Icono";
+import { abrirImportar } from "./Importar";
 
 type Sub = "productos" | "pedido" | "proveedores";
 type Filtro = "todos" | "acaban" | "sinmov";
@@ -30,7 +31,8 @@ export default function Inventario() {
           <p className="text-sm text-stone-500">{productos.length} productos{dueno ? ` · Mercancía a costo: ${cop(valor)}` : " · Solo consulta (el dueño cambia precios y registra entradas)"}</p>
         </div>
         {dueno && (
-          <div className="grid grid-cols-2 gap-2 sm:flex">
+          <div className="grid grid-cols-1 gap-2 sm:flex">
+            <button type="button" onClick={abrirImportar} className="boton-secundario">Importar desde Excel/CSV</button>
             <button type="button" onClick={() => abrirEntrada()} className="boton-secundario">Entrada de mercancía</button>
             <button type="button" onClick={() => abrirProducto(null)} className="boton-primario">Nuevo producto</button>
           </div>
@@ -65,7 +67,7 @@ function Productos() {
   const sinMov = useQuery({ queryKey: ["sinMovimiento"], queryFn: () => api.sinMovimiento(DIAS_SIN_MOV), enabled: dueno }).data ?? [];
   const t = normalizar(buscar);
   const filas: (Producto & Partial<ProductoFicha>)[] = (dueno && fichas ? fichas : productos)
-    .filter((p) => !t || normalizar(p.nombre).includes(t) || normalizar(p.alias).includes(t))
+    .filter((p) => !t || normalizar(p.nombre).includes(t) || normalizar(p.alias).includes(t) || p.codigoBarras === buscar.trim())
     .filter((p) => filtro !== "acaban" || p.seEstaAcabando);
   const opciones: [Filtro, string][] = [["todos", "Todos"], ["acaban", `Se acaban (${productos.filter((p) => p.seEstaAcabando).length})`], ...(dueno ? [["sinmov", `Sin movimiento (${sinMov.length})`] as [Filtro, string]] : [])];
 
@@ -131,7 +133,8 @@ function Productos() {
   );
 }
 
-const Precio = ({ p }: { p: Producto }) => p.precioLibre ? <span className="font-normal text-stone-500">Libre</span> : <>{cop(p.precioVenta)}{p.unidad === "LB" && <span className="text-xs font-normal text-stone-500">/lb</span>}</>;
+const Precio = ({ p }: { p: Producto }) => p.precioLibre ? <span className="font-normal text-stone-500">Libre</span> : <>{cop(p.precioVenta)}{p.unidad === "LB" && <span className="text-xs font-normal text-stone-500">/lb</span>}
+  {p.permiteMenudeo && p.precioEmpaque != null && <span className="block text-xs font-normal text-stone-500">{p.nombreEmpaque} x{p.unidadesPorEmpaque}: {cop(p.precioEmpaque)}</span>}</>;
 const Stock = ({ p }: { p: Producto }) => p.precioLibre ? <span className="text-xs font-semibold text-stone-400">no lleva</span>
   : <span className={`inline-block rounded-lg px-2 py-0.5 font-bold tabular-nums ${p.stock <= 0 ? "bg-red-100 text-red-700" : p.seEstaAcabando ? "bg-amber-100 text-amber-800" : "text-stone-900"}`}>{cantidad(p.stock)} <span className="text-xs font-medium">{UNIDAD[p.unidad]}</span></span>;
 const BotonEditar = ({ p }: { p: ProductoFicha }) => (
@@ -152,8 +155,13 @@ function FormProducto({ p }: { p: ProductoFicha | null }) {
   const [f, setF] = useState({
     nombre: p?.nombre ?? "", alias: p?.alias ?? "", precioLibre: p?.precioLibre ?? false, unidad: p?.unidad ?? "UND",
     proveedorId: p?.proveedorId ?? "", precioVenta: String(p?.precioVenta ?? ""), costo: String(p?.costo ?? 0),
-    stockMinimo: String(p?.stockMinimo ?? 5), favorito: p?.favorito ?? false
+    stockMinimo: String(p?.stockMinimo ?? 5), favorito: p?.favorito ?? false, codigoBarras: p?.codigoBarras ?? "",
+    permiteMenudeo: p?.permiteMenudeo ?? false, nombreEmpaque: p?.nombreEmpaque ?? "Cartón",
+    unidadesPorEmpaque: String(p?.unidadesPorEmpaque ?? 12), precioEmpaque: String(p?.precioEmpaque ?? "")
   });
+  const menudeo = f.permiteMenudeo && !f.precioLibre && f.unidad === "UND";
+  const unidadesEmp = Math.max(0, Math.floor(Number(f.unidadesPorEmpaque) || 0));
+  const sugerido = unidadesEmp >= 2 && Number(f.precioEmpaque) > 0 ? Math.ceil(Number(f.precioEmpaque) / unidadesEmp / 50) * 50 : null;
   const bloqueaLibre = !!p && !p.precioLibre && p.stock !== 0;
   const guardar = useAccion((nuevo: boolean) => {
     const req = {
@@ -161,7 +169,10 @@ function FormProducto({ p }: { p: ProductoFicha | null }) {
       proveedorId: f.precioLibre ? null : f.proveedorId || null, precioLibre: f.precioLibre,
       unidad: (f.precioLibre ? "UND" : f.unidad) as ProductoFicha["unidad"],
       precioVenta: f.precioLibre ? 0 : Math.round(Number(f.precioVenta) || 0), costo: f.precioLibre ? 0 : Math.round(Number(f.costo) || 0),
-      stockMinimo: f.precioLibre ? 0 : Number(f.stockMinimo) || 0, favorito: f.favorito
+      stockMinimo: f.precioLibre ? 0 : Number(f.stockMinimo) || 0, favorito: f.favorito,
+      codigoBarras: f.codigoBarras.trim() || null, permiteMenudeo: menudeo,
+      nombreEmpaque: menudeo ? f.nombreEmpaque.trim() : null, unidadesPorEmpaque: menudeo ? unidadesEmp : null,
+      precioEmpaque: menudeo ? Math.round(Number(f.precioEmpaque) || 0) : null
     };
     return nuevo ? api.crearProducto(req) : api.editarProducto(req);
   }, { ok: (r, nuevo) => { cerrarModal(); avisar(`«${r.nombre}» guardado`); if (nuevo && !r.precioLibre) setTimeout(() => avisar("Registre una entrada de mercancía para cargarle stock"), 400); } });
@@ -169,7 +180,12 @@ function FormProducto({ p }: { p: ProductoFicha | null }) {
   return (
     <form onSubmit={(e) => { e.preventDefault(); guardar.mutate(!p); }} className="space-y-4">
       <div><label className="etiqueta" htmlFor="pf-n">Nombre *</label><input id="pf-n" required maxLength={120} className="campo" placeholder="Ej: Arroz Diana 500 g" value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} /></div>
-      <div><label className="etiqueta" htmlFor="pf-a">Alias (como lo pide el barrio)</label><input id="pf-a" maxLength={200} className="campo" placeholder="Ej: pola, cerveza" value={f.alias} onChange={(e) => setF({ ...f, alias: e.target.value })} /></div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div><label className="etiqueta" htmlFor="pf-a">Alias (como lo pide el barrio)</label><input id="pf-a" maxLength={200} className="campo" placeholder="Ej: pola, cerveza" value={f.alias} onChange={(e) => setF({ ...f, alias: e.target.value })} /></div>
+        <div><label className="etiqueta" htmlFor="pf-cb">Código de barras</label><input id="pf-cb" maxLength={60} className="campo tabular-nums" placeholder="Escanee o escriba" value={f.codigoBarras}
+          onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); /* el lector manda Enter: que no guarde el formulario */ }}
+          onChange={(e) => setF({ ...f, codigoBarras: e.target.value })} /></div>
+      </div>
       <label className="flex min-h-11 cursor-pointer items-start gap-2.5 rounded-xl border border-stone-200 p-3">
         <input type="checkbox" className="mt-0.5 size-5 accent-zinc-900" checked={f.precioLibre} disabled={bloqueaLibre} onChange={(e) => setF({ ...f, precioLibre: e.target.checked })} />
         <span className="text-sm"><span className="font-medium">Precio libre</span> <span className="text-stone-500">(como «Varios»: el precio se escribe al vender y no lleva inventario)</span>
@@ -187,10 +203,36 @@ function FormProducto({ p }: { p: ProductoFicha | null }) {
               </select></div>
           </div>
           <div className="grid grid-cols-3 gap-3">
-            <div><label className="etiqueta" htmlFor="pf-pv">Precio *</label><input id="pf-pv" type="number" min={0} step={1} required className="campo tabular-nums" value={f.precioVenta} onChange={(e) => setF({ ...f, precioVenta: e.target.value })} /></div>
+            <div><label className="etiqueta" htmlFor="pf-pv">{menudeo ? "Precio por unidad suelta *" : "Precio *"}</label><input id="pf-pv" type="number" min={0} step={1} required className="campo tabular-nums" value={f.precioVenta} onChange={(e) => setF({ ...f, precioVenta: e.target.value })} /></div>
             <div><label className="etiqueta" htmlFor="pf-c">Costo</label><input id="pf-c" type="number" min={0} step={1} className="campo tabular-nums" value={f.costo} onChange={(e) => setF({ ...f, costo: e.target.value })} /></div>
             <div><label className="etiqueta" htmlFor="pf-m">Avisar con</label><input id="pf-m" type="number" min={0} step="any" className="campo tabular-nums" value={f.stockMinimo} onChange={(e) => setF({ ...f, stockMinimo: e.target.value })} /></div>
           </div>
+          {f.unidad === "UND" && (
+            <div className="space-y-3 rounded-xl border border-stone-200 p-3">
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <input type="checkbox" className="mt-0.5 size-5 accent-zinc-900" checked={f.permiteMenudeo} onChange={(e) => setF({ ...f, permiteMenudeo: e.target.checked })} />
+                <span className="text-sm"><span className="font-medium">Habilitar venta por empaque y menudeo</span> <span className="text-stone-500">(huevos por cubeta o sueltos, pastillas por blíster o sueltas…)</span></span>
+              </label>
+              {menudeo && (
+                <>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div><label className="etiqueta" htmlFor="pf-en">Empaque *</label>
+                      <input id="pf-en" required list="pf-empaques" maxLength={30} className="campo" value={f.nombreEmpaque} onChange={(e) => setF({ ...f, nombreEmpaque: e.target.value })} />
+                      <datalist id="pf-empaques">{["Cartón", "Caja", "Blíster", "Cubeta", "Paca", "Bolsa"].map((x) => <option key={x} value={x} />)}</datalist></div>
+                    <div><label className="etiqueta" htmlFor="pf-eu">Unidades que trae *</label>
+                      <input id="pf-eu" type="number" required min={2} step={1} className="campo tabular-nums" value={f.unidadesPorEmpaque} onChange={(e) => setF({ ...f, unidadesPorEmpaque: e.target.value })} /></div>
+                    <div><label className="etiqueta" htmlFor="pf-ep">Precio del empaque *</label>
+                      <input id="pf-ep" type="number" required min={1} step={1} className="campo tabular-nums" value={f.precioEmpaque} onChange={(e) => setF({ ...f, precioEmpaque: e.target.value })} /></div>
+                  </div>
+                  {sugerido !== null && (
+                    <p className="text-xs text-stone-500">Sugerido por unidad suelta (empaque ÷ unidades, redondeado a $50): <strong className="tabular-nums">{cop(sugerido)}</strong>
+                      {Number(f.precioVenta) !== sugerido && <button type="button" onClick={() => setF({ ...f, precioVenta: String(sugerido) })} className="ml-2 cursor-pointer font-semibold text-zinc-900 underline">Usar</button>}</p>
+                  )}
+                  <p className="text-xs text-stone-500">El stock y el costo van por unidad. En la caja se elige si lleva sueltas o {f.nombreEmpaque.toLowerCase() || "el empaque"} completo.</p>
+                </>
+              )}
+            </div>
+          )}
         </div>
       )}
       <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-stone-200 p-3">
@@ -202,7 +244,7 @@ function FormProducto({ p }: { p: ProductoFicha | null }) {
 }
 
 // ---------------- Entrada de mercancía ----------------
-type ItemEntrada = { productoId: string; cantidad: string; costoUnitario: string };
+type ItemEntrada = { productoId: string; cantidad: string; costoUnitario: string; porEmpaque?: boolean };
 function abrirEntrada(proveedorId: string | null = null, items: ItemEntrada[] = []) {
   abrirModal({ titulo: "Entrada de mercancía", subtitulo: "Lo que llegó. El costo de cada producto queda actualizado con el de esta compra.", ancho: "max-w-3xl", contenido: <FormEntrada proveedorInicial={proveedorId} itemsIniciales={items} /> });
 }
@@ -220,7 +262,7 @@ function FormEntrada({ proveedorInicial, itemsIniciales }: { proveedorInicial: s
   const nombre = (pid: string) => fichas.find((p) => p.id === pid)?.nombre ?? "Producto";
   const registrar = useAccion(() => api.entrada({
     id, proveedorId: proveedorId || null, nota: nota.trim() || null,
-    items: items.filter((i) => Number(i.cantidad) > 0).map((i) => ({ productoId: i.productoId, cantidad: Number(i.cantidad), costoUnitario: Math.round(Number(i.costoUnitario) || 0) }))
+    items: items.filter((i) => Number(i.cantidad) > 0).map((i) => ({ productoId: i.productoId, cantidad: Number(i.cantidad), costoUnitario: Math.round(Number(i.costoUnitario) || 0), porEmpaque: !!i.porEmpaque }))
   }), { ok: (r) => { cerrarModal(); avisar(`Entrada registrada por ${cop(r.costoTotal)}`); } });
 
   function agregar() {
@@ -231,6 +273,13 @@ function FormEntrada({ proveedorInicial, itemsIniciales }: { proveedorInicial: s
     else setItems([...items, { productoId: p.id, cantidad: "1", costoUnitario: String(p.costo) }]);
   }
   const cambiar = (i: number, campo: "cantidad" | "costoUnitario", v: string) => setItems(items.map((x, j) => (j === i ? { ...x, [campo]: v } : x)));
+  /** Cambia entre unidades y empaques: el costo se pasa al del empaque o al de la unidad. */
+  const alternarEmpaque = (i: number) => setItems(items.map((x, j) => {
+    if (j !== i) return x;
+    const u = fichas.find((p) => p.id === x.productoId)?.unidadesPorEmpaque ?? 1;
+    const costo = Number(x.costoUnitario) || 0;
+    return { ...x, porEmpaque: !x.porEmpaque, costoUnitario: String(x.porEmpaque ? Math.round(costo / u) : costo * u) };
+  }));
 
   return (
     <div className="space-y-4">
@@ -251,7 +300,11 @@ function FormEntrada({ proveedorInicial, itemsIniciales }: { proveedorInicial: s
           <div className="grid grid-cols-12 gap-2 px-3 py-2 text-[11px] font-semibold text-stone-500 uppercase"><span className="col-span-5">Producto</span><span className="col-span-2 text-center">Cantidad</span><span className="col-span-3 text-right">Costo unit.</span><span className="col-span-2" /></div>
           {items.map((it, i) => (
             <div key={it.productoId} className="grid grid-cols-12 items-center gap-2 p-3 text-sm">
-              <span className="col-span-5 truncate font-semibold">{nombre(it.productoId)}</span>
+              <span className="col-span-5 min-w-0"><span className="block truncate font-semibold">{nombre(it.productoId)}</span>
+                {(() => { const fp = fichas.find((p) => p.id === it.productoId); return fp?.permiteMenudeo ? (
+                  <button type="button" onClick={() => alternarEmpaque(i)} className="cursor-pointer text-xs font-semibold text-stone-600 underline">
+                    {it.porEmpaque ? `Por ${fp.nombreEmpaque} (x${fp.unidadesPorEmpaque}) · cambiar a unidades` : `Por unidades · cambiar a ${fp.nombreEmpaque}`}
+                  </button>) : null; })()}</span>
               <input aria-label="Cantidad" type="number" min={0.001} step="any" className="campo col-span-2 py-1.5 text-center tabular-nums" value={it.cantidad} onChange={(e) => cambiar(i, "cantidad", e.target.value)} />
               <input aria-label="Costo unitario" type="number" min={0} step={1} className="campo col-span-3 py-1.5 text-right tabular-nums" value={it.costoUnitario} onChange={(e) => cambiar(i, "costoUnitario", e.target.value)} />
               <button type="button" onClick={() => setItems(items.filter((_, j) => j !== i))} className="col-span-2 cursor-pointer text-xs font-semibold text-red-600 hover:underline">Quitar</button>

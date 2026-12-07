@@ -2,11 +2,13 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/api";
 import type { Medio, Venta } from "../api/types";
-import { cantidad, cop, diaCorto, diaHumano, DIGITALES, hora, hoy, idCorto, MEDIO, normalizar, sumarDias, UNIDAD } from "../lib/format";
+import { cantidad, cop, diaCorto, diaHumano, DIGITALES, hora, hoy, idCorto, MEDIO, normalizar, sumarDias } from "../lib/format";
 import { useAccion, useCatalogo, useUsuarios } from "../lib/queries";
 import { useEsDueno, useSesion } from "../store/sesion";
 import { abrirModal, avisar, cerrarModal } from "../store/ui";
 import { Cargando, Kpi, Vacio } from "../ui/Comunes";
+import { Icono } from "../ui/Icono";
+import { cantidadLinea, detalleLinea } from "../lib/venta";
 import { abrirRecibo } from "./Recibo";
 
 const sumaMedio = (vs: Venta[], m: Medio) => vs.filter((v) => v.estado === "COMPLETADA").reduce((s, v) => s + v.pagos.filter((p) => p.medio === m).reduce((a, p) => a + p.monto, 0), 0);
@@ -110,7 +112,7 @@ function TarjetaVenta({ v }: { v: Venta }) {
   const [abierta, setAbierta] = useState(false);
   const anulada = v.estado === "ANULADA";
   const quien = v.usuarioId === sesion?.usuarioId ? sesion.nombre : usuarios?.find((u) => u.id === v.usuarioId)?.nombre;
-  const nombres = v.detalles.map((d) => `${cantidad(d.cantidad)}× ${d.descripcion || mapa.get(d.productoId)?.nombre || "Producto"}`);
+  const nombres = v.detalles.map((d) => `${d.modalidad === "EMPAQUE" ? cantidadLinea(d, mapa.get(d.productoId)) : `${cantidad(d.cantidad)}×`} ${d.descripcion || mapa.get(d.productoId)?.nombre || "Producto"}`);
   return (
     <div className={`space-y-3 rounded-2xl border border-stone-200 p-4 ${anulada ? "bg-stone-50 opacity-80" : "bg-white"}`}>
       <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
@@ -128,6 +130,7 @@ function TarjetaVenta({ v }: { v: Venta }) {
         <div className="flex shrink-0 items-center justify-between gap-2 border-t border-stone-100 pt-2 sm:justify-end sm:border-t-0 sm:pt-0">
           <span className={`text-lg font-bold tabular-nums ${anulada ? "text-stone-400 line-through" : "text-stone-900"}`}>{cop(v.total)}</span>
           <button type="button" onClick={() => setAbierta(!abierta)} className="min-h-9 cursor-pointer rounded-xl border border-stone-200 bg-stone-50 px-2.5 text-xs font-semibold text-stone-700 hover:bg-stone-100">{abierta ? "Ocultar" : "Detalle"}</button>
+          <button type="button" title="Reimprimir tirilla" aria-label={`Imprimir recibo #${idCorto(v.id)}`} onClick={() => abrirRecibo(v, true)} className="inline-flex min-h-9 cursor-pointer items-center rounded-xl border border-stone-200 bg-white px-2.5 text-stone-700 hover:bg-stone-100"><Icono nombre="imprimir" className="size-4" /></button>
           <button type="button" onClick={() => abrirRecibo(v)} className="min-h-9 cursor-pointer rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700">Recibo</button>
           {dueno && !anulada && <button type="button" onClick={() => abrirModal({ titulo: "Anular venta", subtitulo: `#${idCorto(v.id)} · ${cop(v.total)}`, ancho: "max-w-md", contenido: <Anular v={v} /> })} className="min-h-9 cursor-pointer rounded-xl border border-red-200 px-2.5 text-xs font-semibold text-red-700 hover:bg-red-50">Anular</button>}
         </div>
@@ -136,7 +139,7 @@ function TarjetaVenta({ v }: { v: Venta }) {
         <div className="space-y-1 rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs">
           {v.detalles.map((d, i) => {
             const p = mapa.get(d.productoId);
-            return <div key={i} className="flex justify-between py-0.5"><span className="text-stone-800">{d.descripcion || p?.nombre || "Producto"} <span className="text-stone-500">({p?.precioLibre ? "precio libre" : `${cantidad(d.cantidad)} ${UNIDAD[p?.unidad ?? "UND"]} × ${cop(d.precioUnitario)}`})</span></span><span className="font-bold tabular-nums">{cop(d.subtotal)}</span></div>;
+            return <div key={i} className="flex justify-between py-0.5"><span className="text-stone-800">{d.descripcion || p?.nombre || "Producto"} <span className="text-stone-500">({p?.precioLibre ? "precio libre" : detalleLinea(d, p)})</span></span><span className="font-bold tabular-nums">{cop(d.subtotal)}</span></div>;
           })}
           {v.redondeo !== 0 && <div className="flex justify-between border-t border-stone-200 pt-1 text-stone-500"><span>{v.redondeo > 0 ? "Mínimo a cobrar" : "Redondeo"}</span><span className="tabular-nums">{cop(v.redondeo)}</span></div>}
           {v.cambio > 0 && <div className="flex justify-between text-stone-500"><span>Devuelta</span><span className="tabular-nums">{cop(v.cambio)}</span></div>}

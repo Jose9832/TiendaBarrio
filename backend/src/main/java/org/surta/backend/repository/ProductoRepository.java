@@ -27,12 +27,19 @@ public interface ProductoRepository extends JpaRepository<Producto, UUID> {
     /** Productos que llevan inventario (sin los de precio libre como «Varios»). */
     List<Producto> findByActivoTrueAndPrecioLibreFalseOrderByNombre();
 
+    Optional<Producto> findByCodigoBarras(String codigoBarras);
+
+    /** Para el importador: mismo nombre sin importar mayúsculas ni espacios de los lados. */
+    @Query("select p from Producto p where lower(trim(p.nombre)) = lower(trim(:nombre))")
+    List<Producto> findByNombreNormalizado(@Param("nombre") String nombre);
+
     /** Búsqueda simple por nombre o alias (la tolerancia a errores se afina luego). */
     @Query("""
             select p from Producto p
             where p.activo = true
               and (lower(p.nombre) like lower(concat('%', :texto, '%'))
-                   or lower(p.alias) like lower(concat('%', :texto, '%')))
+                   or lower(p.alias) like lower(concat('%', :texto, '%'))
+                   or p.codigoBarras = :texto)
             order by p.nombre
             """)
     List<Producto> buscar(@Param("texto") String texto);

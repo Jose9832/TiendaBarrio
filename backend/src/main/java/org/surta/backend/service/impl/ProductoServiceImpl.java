@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.surta.backend.domain.Categoria;
 import org.surta.backend.domain.Producto;
+import org.surta.backend.domain.UnidadMedida;
 import org.surta.backend.dto.request.ProductoRequest;
 import org.surta.backend.dto.response.ProductoFichaResponse;
 import org.surta.backend.dto.response.ProductoResponse;
@@ -32,15 +33,17 @@ public class ProductoServiceImpl implements ProductoService {
     @Override
     @Transactional
     public ProductoResponse crear(ProductoRequest request) {
-        Producto p = productos.findById(request.id())
-                .orElseGet(() -> productos.save(ProductoMapper.toEntity(request, categoria(request.categoriaId()))));
-        return respuesta(p);
+        var existente = productos.findById(request.id());
+        if (existente.isPresent()) return respuesta(existente.get()); // reintento: no se duplica
+        validar(request, null);
+        return respuesta(productos.save(ProductoMapper.toEntity(request, categoria(request.categoriaId()))));
     }
 
     @Override
     @Transactional
     public ProductoResponse actualizar(UUID id, ProductoRequest request) {
         Producto p = buscarEntidad(id);
+        validar(request, id);
         // Un producto de precio libre no lleva inventario: si tiene stock, ese stock quedaría congelado y fuera de todo.
         if (Boolean.TRUE.equals(request.precioLibre()) && !p.isPrecioLibre()) {
             BigDecimal stock = movimientos.stockActual(id);
@@ -76,6 +79,28 @@ public class ProductoServiceImpl implements ProductoService {
         return productos.findByActivoTrueOrderByNombre().stream()
                 .map(p -> ProductoMapper.toFicha(p, movimientos.stockActual(p.getId())))
                 .toList();
+    }
+
+    /** Reglas que no caben en las anotaciones del request: empaque completo y código sin repetir. */
+    private void validar(ProductoRequest r, UUID idPropio) {
+        if (Boolean.TRUE.equals(r.permiteMenudeo())) {
+            if (r.unidad() != UnidadMedida.UND || Boolean.TRUE.equals(r.precioLibre()))
+                throw new ReglaNegocioException("La venta por empaque es solo para productos que se venden por unidad");
+            if (r.nombreEmpaque() == null || r.nombreEmpaque().isBlank())
+                throw new ReglaNegocioException("Escriba el nombre del empaque (cubeta, blíster, cartón…)");
+            if (r.unidadesPorEmpaque() == null || r.unidadesPorEmpaque() < 2)
+                throw new ReglaNegocioException("El empaque debe traer al menos 2 unidades");
+            if (r.precioEmpaque() == null || r.precioEmpaque() <= 0)
+                throw new ReglaNegocioException("Escriba el precio del empaque completo");
+        }
+        if (r.codigoBarras() != null && !r.codigoBarras().isBlank()) {
+            productos.findByCodigoBarras(r.codigoBarras().trim())
+                    .filter(otro -> !otro.getId().equals(idPropio))
+                    .ifPresent(otro -> {
+                        throw new ReglaNegocioException("El código " + r.codigoBarras().trim()
+                                + " ya es de «" + otro.getNombre() + "»");
+                    });
+        }
     }
 
     private Producto buscarEntidad(UUID id) {

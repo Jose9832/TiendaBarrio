@@ -66,7 +66,7 @@ export async function reciboPng(r: DatosRecibo, logo?: HTMLImageElement | null):
   r.pagos.forEach((p) => { fila(`${p.texto}:`, cop(p.monto)); y += 15; });
   if (r.debeHoy !== null) { y += 2; fila("Lo que debe hoy:", cop(r.debeHoy), "bold 11.5px", "#18181b"); y += 16; }
   raya(y + 2); y += 12;
-  t("¡Gracias por su compra, vecino!", cx, "11px", "#57534e", "center");
+  t(TIENDA.pie, cx, "11px", "#57534e", "center");
 
   const blob = await new Promise<Blob>((ok) => canvas.toBlob((b) => ok(b!), "image/png"));
   const nombre = `Recibo-${r.numero}.png`;

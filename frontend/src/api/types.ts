@@ -5,6 +5,8 @@ export type Rol = "DUENO" | "CAJERO";
 export type Unidad = "UND" | "LB" | "POR_VALOR";
 export type Medio = "EFECTIVO" | "NEQUI" | "DAVIPLATA" | "BREB" | "FIADO";
 export type EstadoVenta = "COMPLETADA" | "ANULADA";
+/** UNIDAD: suelto a precioVenta. EMPAQUE: el empaque completo a precioEmpaque (descuenta unidadesPorEmpaque). */
+export type Modalidad = "UNIDAD" | "EMPAQUE";
 
 export interface LoginResponse { token: string; expiraEn: string; usuarioId: string; nombre: string; rol: Rol }
 export interface Credenciales { username: string; password: string }
@@ -14,15 +16,20 @@ export interface Producto {
   id: string; nombre: string; alias: string | null; categoriaId: string | null;
   precioVenta: number; unidad: Unidad; favorito: boolean; precioLibre: boolean;
   stock: number; seEstaAcabando: boolean;
+  codigoBarras: string | null;
+  /** Se vende suelto y también por empaque (cubeta, blíster, cartón…). El stock va en unidades. */
+  permiteMenudeo: boolean; nombreEmpaque: string | null; unidadesPorEmpaque: number | null; precioEmpaque: number | null;
 }
 /** ProductoFichaResponse: solo dueño. */
 export interface ProductoFicha extends Producto { proveedorId: string | null; costo: number; stockMinimo: number }
 export interface ProductoRequest {
   id: string; nombre: string; alias: string | null; categoriaId: string | null; proveedorId: string | null;
   precioVenta: number; costo: number; stockMinimo: number; unidad: Unidad; favorito: boolean; precioLibre: boolean;
+  codigoBarras: string | null; permiteMenudeo: boolean; nombreEmpaque: string | null;
+  unidadesPorEmpaque: number | null; precioEmpaque: number | null;
 }
 
-export interface LineaVenta { productoId: string; cantidad: number; precioUnitario?: number | null; descripcion?: string | null }
+export interface LineaVenta { productoId: string; cantidad: number; precioUnitario?: number | null; descripcion?: string | null; modalidad?: Modalidad }
 export interface PagoRequest { medio: Medio; monto: number; recibido?: number | null }
 export interface VentaRequest {
   id: string; lineas: LineaVenta[]; pagos: PagoRequest[];
@@ -32,8 +39,13 @@ export interface Venta {
   id: string; fecha: string; usuarioId: string; clienteId: string | null;
   subtotal: number; redondeo: number; total: number; cambio: number;
   estado: EstadoVenta; motivoAnulacion: string | null; anuladaEn: string | null;
-  detalles: { productoId: string; descripcion: string | null; cantidad: number; precioUnitario: number; subtotal: number }[];
+  detalles: DetalleVenta[];
   pagos: { medio: Medio; monto: number; recibido: number | null; cambio: number | null }[];
+}
+
+export interface DetalleVenta {
+  productoId: string; descripcion: string | null; cantidad: number; precioUnitario: number; subtotal: number;
+  modalidad: Modalidad | null; unidadesPorEmpaque: number | null; nombreEmpaque: string | null;
 }
 
 export interface Turno {
@@ -52,7 +64,8 @@ export interface MovimientoFiado {
   fecha: string; nota: string | null; autorizadoPorDueno: boolean;
 }
 
-export interface EntradaRequest { id: string; proveedorId: string | null; items: { productoId: string; cantidad: number; costoUnitario: number }[]; nota: string | null }
+/** porEmpaque: cantidad en empaques y costoUnitario del empaque (el backend lo pasa a unidades). */
+export interface EntradaRequest { id: string; proveedorId: string | null; items: { productoId: string; cantidad: number; costoUnitario: number; porEmpaque?: boolean }[]; nota: string | null }
 export interface EntradaResponse { id: string; proveedorId: string | null; fecha: string; costoTotal: number; items: { productoId: string; nombre: string; cantidad: number; costoUnitario: number; stock: number }[] }
 export interface PedidoSugerido {
   proveedorId: string | null; proveedor: string; telefono: string | null; costoEstimado: number;
@@ -67,3 +80,15 @@ export interface Inicio { fecha: string; hoy: ReporteDia; ayer: ReporteDia; caja
 
 export interface Usuario { id: string; nombre: string; username: string; rol: Rol; activo: boolean; creadoEn: string }
 export interface Respaldo { archivo: string; bytes: number; fecha: string }
+
+/** Importación de catálogo (Tiendatek u otro sistema que exporte Excel/CSV). */
+export interface FilaImportacion {
+  fila: number; codigoBarras: string | null; nombre: string | null; categoria: string | null;
+  precioVenta: number | null; costo: number | null; stock: number | null;
+  /** Como viene en el archivo (PZA, KG, GRAMAJE…): el backend pasa lo de peso a libra. */
+  unidad: string | null;
+}
+export interface ImportacionResponse {
+  creados: number; actualizados: number; sinCambios: number;
+  errores: { fila: number | null; nombre: string | null; mensaje: string }[];
+}

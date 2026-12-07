@@ -27,11 +27,18 @@ public final class ProductoMapper {
         p.setCategoria(categoria);
         p.setProveedorId(r.proveedorId());
         p.setPrecioVenta(r.precioVenta());
-        p.setCosto(r.costo());
+        if (p.getCosto() != r.costo()) p.setCosto(r.costo());
         p.setStockMinimo(r.stockMinimo());
         p.setUnidad(r.unidad());
         p.setFavorito(r.favorito());
         p.setPrecioLibre(Boolean.TRUE.equals(r.precioLibre()));
+        p.setCodigoBarras(r.codigoBarras() == null || r.codigoBarras().isBlank() ? null : r.codigoBarras().trim());
+        // Sin menudeo no se guardan datos de empaque sueltos: así la base no queda a medias.
+        boolean menudeo = Boolean.TRUE.equals(r.permiteMenudeo());
+        p.setPermiteMenudeo(menudeo);
+        p.setNombreEmpaque(menudeo ? r.nombreEmpaque().trim() : null);
+        p.setUnidadesPorEmpaque(menudeo ? r.unidadesPorEmpaque() : null);
+        p.setPrecioEmpaque(menudeo ? r.precioEmpaque() : null);
     }
 
     /** Solo para el dueño: incluye costo, stock mínimo y proveedor. */
@@ -49,7 +56,9 @@ public final class ProductoMapper {
                 p.isFavorito(),
                 p.isPrecioLibre(),
                 stock,
-                !p.isPrecioLibre() && stock.compareTo(p.getStockMinimo()) <= 0);
+                !p.isPrecioLibre() && stock.compareTo(p.getStockMinimo()) <= 0,
+                p.getCodigoBarras(), p.isPermiteMenudeo(), p.getNombreEmpaque(), p.getUnidadesPorEmpaque(),
+                p.getPrecioEmpaque());
     }
 
     /** El stock viene de MovimientoInventarioRepository.stockActual. */
@@ -64,6 +73,8 @@ public final class ProductoMapper {
                 p.isFavorito(),
                 p.isPrecioLibre(),
                 stock,
-                !p.isPrecioLibre() && stock.compareTo(p.getStockMinimo()) <= 0); // «Varios» no lleva inventario
+                !p.isPrecioLibre() && stock.compareTo(p.getStockMinimo()) <= 0, // «Varios» no lleva inventario
+                p.getCodigoBarras(), p.isPermiteMenudeo(), p.getNombreEmpaque(), p.getUnidadesPorEmpaque(),
+                p.getPrecioEmpaque());
     }
 }
