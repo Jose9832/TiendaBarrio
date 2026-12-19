@@ -1,0 +1,16 @@
+TIENDA RENACER - INSTALACION EN EL PC DE LA TIENDA
+
+1. Abra TiendaRenacer-Instalador.exe y acepte el permiso de administrador.
+2. Escriba el usuario y la clave del dueno (minimo 8 caracteres).
+3. Si la impresora de recibos es la impresora predeterminada, marque
+   "Imprimir los recibos directo".
+4. Al final se abre una ventana negra que configura la base de datos. Espere
+   a que diga "quedo instalada y funcionando" y anote la direccion para los celulares.
+
+- La tienda queda en el escritorio: acceso directo "Tienda RENACER".
+- Arranca sola cada vez que se prende el PC y funciona sin internet.
+- Respaldo automatico todos los dias a las 10 p. m. en C:\TiendaRenacer\respaldos
+- Para actualizar: abra el instalador nuevo. No borra datos.
+- Desinstalar: Configuracion de Windows > Aplicaciones > Tienda RENACER.
+  Los datos quedan en C:\TiendaRenacer\datos por si se reinstala.
+- Si algo falla: C:\TiendaRenacer\logs

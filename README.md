@@ -208,6 +208,12 @@ Estilo minimalista: tarjetas planas, fuente Figtree, números tabulares, zonas t
 2. Búsqueda de productos tolerante a errores de escritura.
 3. V2: estado de cuenta y pedidos por WhatsApp, mermas, venta en espera e impresora térmica.
 
+## Instalar en el PC de la tienda (sin internet)
+
+`instalador/empaquetar.ps1` arma `TiendaRenacer-Instalador.exe`: un instalador para Windows con Java y PostgreSQL
+por dentro, que deja la tienda funcionando sin internet, con arranque automático y respaldo diario.
+Ver [instalador/README.md](instalador/README.md).
+
 ## Publicar en internet (Render + Vercel)
 
 **Base de datos en Neon** (gratis y sin vencimiento; Render solo permite una base gratis por cuenta): crear el proyecto en neon.tech y copiar host, base, usuario y clave.
