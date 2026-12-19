@@ -16,6 +16,12 @@ public interface ProductoService {
 
     ProductoResponse obtener(UUID id);
 
+    /**
+     * Quita el producto del catálogo. No se borra de la base: las ventas y movimientos viejos lo siguen nombrando.
+     * Libera su código de barras para que se pueda usar en otro producto.
+     */
+    void eliminar(UUID id);
+
     /** Por nombre o alias; sin texto devuelve los favoritos. */
     List<ProductoResponse> buscar(String texto);
 

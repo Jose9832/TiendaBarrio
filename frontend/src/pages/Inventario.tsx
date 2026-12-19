@@ -142,20 +142,28 @@ const BotonEditar = ({ p }: { p: ProductoFicha }) => (
 );
 
 // ---------------- Producto ----------------
-function abrirProducto(p: ProductoFicha | null) {
+type OpcionesProducto = {
+  /** Código que se escaneó y no existe: el producto nuevo lo trae puesto. */
+  codigo?: string;
+  /** Al crear desde la caja: se suma al ticket de una vez. */
+  alCrear?: (p: Producto) => void;
+};
+
+export function abrirProducto(p: ProductoFicha | null, op: OpcionesProducto = {}) {
   abrirModal({
-    titulo: p ? "Editar producto" : "Nuevo producto",
-    subtitulo: p ? "Cambiar el precio no afecta ventas pasadas: el precio y el costo se copian en cada venta" : "El stock entra con una entrada de mercancía",
-    contenido: <FormProducto p={p} />
+    titulo: p ? "Editar producto" : "Crear nuevo producto",
+    subtitulo: p ? "Cambiar el precio no afecta ventas pasadas: el precio y el costo se copian en cada venta"
+      : op.codigo ? `El código ${op.codigo} no está registrado. Llene los datos y quedará guardado.` : "El stock entra con una entrada de mercancía",
+    contenido: <FormProducto p={p} op={op} />
   });
 }
 
-function FormProducto({ p }: { p: ProductoFicha | null }) {
+function FormProducto({ p, op = {} }: { p: ProductoFicha | null; op?: OpcionesProducto }) {
   const proveedores = useProveedores().data ?? [];
   const [f, setF] = useState({
     nombre: p?.nombre ?? "", alias: p?.alias ?? "", precioLibre: p?.precioLibre ?? false, unidad: p?.unidad ?? "UND",
     proveedorId: p?.proveedorId ?? "", precioVenta: String(p?.precioVenta ?? ""), costo: String(p?.costo ?? 0),
-    stockMinimo: String(p?.stockMinimo ?? 5), favorito: p?.favorito ?? false, codigoBarras: p?.codigoBarras ?? "",
+    stockMinimo: String(p?.stockMinimo ?? 5), favorito: p?.favorito ?? false, codigoBarras: p?.codigoBarras ?? op.codigo ?? "",
     permiteMenudeo: p?.permiteMenudeo ?? false, nombreEmpaque: p?.nombreEmpaque ?? "Cartón",
     unidadesPorEmpaque: String(p?.unidadesPorEmpaque ?? 12), precioEmpaque: String(p?.precioEmpaque ?? "")
   });
@@ -175,7 +183,13 @@ function FormProducto({ p }: { p: ProductoFicha | null }) {
       precioEmpaque: menudeo ? Math.round(Number(f.precioEmpaque) || 0) : null
     };
     return nuevo ? api.crearProducto(req) : api.editarProducto(req);
-  }, { ok: (r, nuevo) => { cerrarModal(); avisar(`«${r.nombre}» guardado`); if (nuevo && !r.precioLibre) setTimeout(() => avisar("Registre una entrada de mercancía para cargarle stock"), 400); } });
+  }, { ok: (r, nuevo) => {
+    cerrarModal(); avisar(`«${r.nombre}» guardado`);
+    if (nuevo && op.alCrear) { setTimeout(() => op.alCrear!(r), 50); return; }
+    if (nuevo && !r.precioLibre) setTimeout(() => avisar("Registre una entrada de mercancía para cargarle stock"), 400);
+  } });
+  const [confirmar, setConfirmar] = useState(false);
+  const eliminar = useAccion(() => api.eliminarProducto(p!.id), { ok: () => { cerrarModal(); avisar(`«${p!.nombre}» eliminado`); } });
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); guardar.mutate(!p); }} className="space-y-4">
@@ -239,6 +253,18 @@ function FormProducto({ p }: { p: ProductoFicha | null }) {
         <input type="checkbox" className="size-5 accent-zinc-900" checked={f.favorito} onChange={(e) => setF({ ...f, favorito: e.target.checked })} /><span className="text-sm font-medium">Favorito (aparece arriba en la caja)</span>
       </label>
       <div className="flex gap-3 pt-2"><button type="button" onClick={cerrarModal} className="boton-secundario flex-1">Cancelar</button><button type="submit" disabled={guardar.isPending} className="boton-primario flex-1">Guardar</button></div>
+      {p && (confirmar ? (
+        <div className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-3">
+          <p className="text-sm text-red-800"><strong>¿Eliminar «{p.nombre}»?</strong> Deja de salir en la caja y en el inventario. Las ventas que ya se hicieron no cambian.
+            {!p.precioLibre && p.stock !== 0 && <> Tiene {cantidad(p.stock)} {UNIDAD[p.unidad]} en inventario que dejarán de contarse.</>}</p>
+          <div className="flex gap-3">
+            <button type="button" onClick={() => setConfirmar(false)} className="boton-secundario flex-1">No, dejarlo</button>
+            <button type="button" disabled={eliminar.isPending} onClick={() => eliminar.mutate(undefined)} className="flex-1 cursor-pointer rounded-xl bg-red-600 px-4 py-2.5 font-semibold text-white hover:bg-red-700 disabled:opacity-50">Sí, eliminar</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setConfirmar(true)} className="w-full cursor-pointer rounded-xl py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Eliminar producto</button>
+      ))}
     </form>
   );
 }

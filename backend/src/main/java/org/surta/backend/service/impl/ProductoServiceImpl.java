@@ -56,6 +56,15 @@ public class ProductoServiceImpl implements ProductoService {
     }
 
     @Override
+    @Transactional
+    public void eliminar(UUID id) {
+        Producto p = buscarEntidad(id);
+        p.setActivo(false);
+        p.setFavorito(false);
+        p.setCodigoBarras(null);
+    }
+
+    @Override
     public ProductoResponse obtener(UUID id) {
         return respuesta(buscarEntidad(id));
     }

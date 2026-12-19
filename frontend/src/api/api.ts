@@ -21,6 +21,7 @@ export const api = {
   fichas: () => http<ProductoFicha[]>("GET", "/productos/fichas"),
   crearProducto: (p: ProductoRequest) => http<Producto>("POST", "/productos", p),
   editarProducto: (p: ProductoRequest) => http<Producto>("PUT", `/productos/${p.id}`, p),
+  eliminarProducto: (id: string) => http<void>("DELETE", `/productos/${id}`),
   importarProductos: (id: string, filas: FilaImportacion[]) => http<ImportacionResponse>("POST", "/productos/importar", { id, filas }),
 
   // Ventas
