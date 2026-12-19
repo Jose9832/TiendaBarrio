@@ -4,6 +4,7 @@ import logo from "./assets/logo.jpg";
 import { TIENDA } from "./lib/tienda";
 import { fechaHora, fechaLocal, hoy, hora } from "./lib/format";
 import { useCaja } from "./lib/queries";
+import { useTema } from "./lib/tema";
 import { useEsDueno, useSesion } from "./store/sesion";
 import { useTicket } from "./store/ticket";
 import { type Pestana, useUi } from "./store/ui";
@@ -44,6 +45,7 @@ function Tienda() {
   const qc = useQueryClient();
   const [enLinea, setEnLinea] = useState(navigator.onLine);
   const visibles = PESTANAS.filter((p) => !p.soloDueno || dueno);
+  const { tema, cambiar: cambiarTema } = useTema();
 
   useEffect(() => {
     const on = () => setEnLinea(true), off = () => setEnLinea(false);
@@ -80,6 +82,9 @@ function Tienda() {
             <span className="hidden items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium 2xl:flex">
               <span className={`size-2 rounded-full ${enLinea ? "bg-emerald-400" : "bg-red-400"}`} />{enLinea ? "En línea" : "Sin internet"}
             </span>
+            <button type="button" onClick={cambiarTema} title={tema === "oscuro" ? "Cambiar a fondo blanco" : "Cambiar a fondo negro"} aria-label={tema === "oscuro" ? "Cambiar a fondo blanco" : "Cambiar a fondo negro"} className="cursor-pointer rounded-full bg-white/10 p-1.5 text-zinc-200 hover:bg-white/20">
+              <Icono nombre={tema === "oscuro" ? "sol" : "luna"} className="size-4" />
+            </button>
             <button type="button" onClick={() => { nuevaVenta(); useUi.getState().cerrar(); salir(); qc.clear(); /* que no queden datos del usuario anterior */ }} className="cursor-pointer rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-zinc-200 hover:bg-white/20">Salir</button>
           </div>
         </div>
