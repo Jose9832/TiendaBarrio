@@ -134,3 +134,8 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+
+# Instalador para PC: descargas y resultado de instalador/empaquetar.ps1
+instalador/cache/
+instalador/paquete/
+instalador/salida/

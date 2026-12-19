@@ -1,0 +1,219 @@
+﻿# Configura Tienda RENACER en este PC. Lo corre el instalador (TiendaRenacer-Instalador.exe) al final;
+# no hace falta abrirlo a mano. Todo va en la carpeta de instalación y no necesita internet:
+#   jre\    Java 21            pgsql\   PostgreSQL 17 (solo para esta tienda, puerto 5440)
+#   app.jar programa + página   datos\   la base de datos      config\  claves (solo administradores)
+#   respaldos\ copia diaria     logs\    registro del programa navegador\ perfil de la ventana de la tienda
+# Si ya estaba instalado, solo actualiza: conserva configuración, base de datos y respaldos.
+
+param(
+    [string]$Carpeta = 'C:\TiendaRenacer',
+    [int]$PuertoBase = 5440,
+    # Archivo temporal con dos líneas: usuario y clave del dueño (lo escribe el instalador y se borra aquí).
+    [string]$ArchivoDueno = '',
+    # Abre la tienda con impresión directa: el recibo sale en la impresora predeterminada sin preguntar.
+    [switch]$ImpresionDirecta
+)
+
+$ErrorActionPreference = 'Stop'
+$tarea = 'Tienda RENACER'
+$servicio = 'TiendaRenacerDB'
+$java = Join-Path $Carpeta 'jre\bin\java.exe'
+$pgBin = Join-Path $Carpeta 'pgsql\bin'
+$datos = Join-Path $Carpeta 'datos\pg'
+$configDir = Join-Path $Carpeta 'config'
+$configArchivo = Join-Path $configDir 'application.properties'
+$log = Join-Path $Carpeta 'logs\instalacion.log'
+
+New-Item -ItemType Directory -Force -Path (Join-Path $Carpeta 'logs') | Out-Null
+Start-Transcript -Path $log -Append | Out-Null
+
+function Paso($texto) { Write-Host ''; Write-Host "== $texto" -ForegroundColor Cyan }
+function Clave([int]$largo = 24) {
+    $letras = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $bytes = New-Object byte[] $largo
+    $rng.GetBytes($bytes)
+    -join ($bytes | ForEach-Object { $letras[$_ % $letras.Length] })
+}
+function Ejecutar($exe, [string[]]$argumentos) {
+    # Los programas de PostgreSQL escriben avisos en stderr: en PowerShell 5.1 eso no debe cortar el script.
+    $ErrorActionPreference = 'Continue'
+    $salida = & $exe @argumentos 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) { throw "$([IO.Path]::GetFileName($exe)) falló: $salida" }
+    return $salida.Trim()
+}
+function Psql($sql) {
+    Ejecutar (Join-Path $pgBin 'psql.exe') @('-h', 'localhost', '-p', "$PuertoBase", '-U', 'postgres', '-d', 'postgres',
+        '-v', 'ON_ERROR_STOP=1', '-tAc', $sql)
+}
+function Puerto-Libre([int]$desde) {
+    for ($p = $desde; $p -lt $desde + 20; $p++) {
+        if (-not (Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue)) { return $p }
+    }
+    throw "No hay un puerto libre entre $desde y $($desde + 19)"
+}
+
+try {
+    Write-Host 'Configurando Tienda RENACER' -ForegroundColor Green
+    foreach ($f in @($java, (Join-Path $pgBin 'initdb.exe'), (Join-Path $Carpeta 'app.jar'))) {
+        if (-not (Test-Path $f)) { throw "Falta $f. Vuelva a correr el instalador." }
+    }
+    $actualizacion = Test-Path $configArchivo
+    if ($actualizacion) { Write-Host 'Ya estaba instalado: se actualiza el programa y se conservan los datos.' }
+
+    # ------------------------------------------------------------ Base de datos (PostgreSQL propio)
+    Paso 'Base de datos'
+    if (-not (Test-Path (Join-Path $datos 'PG_VERSION'))) {
+        $claveAdmin = Clave
+        $pw = Join-Path $env:TEMP "tr-$([guid]::NewGuid()).txt"
+        Set-Content -Path $pw -Value $claveAdmin -Encoding ASCII
+        New-Item -ItemType Directory -Force -Path $datos | Out-Null
+        try {
+            # Orden alfabético en español (ICU); si este PostgreSQL no lo trae, orden simple.
+            try {
+                Ejecutar (Join-Path $pgBin 'initdb.exe') @('-D', $datos, '-U', 'postgres', '-A', 'scram-sha-256',
+                    "--pwfile=$pw", '-E', 'UTF8', '--locale=C', '--locale-provider=icu', '--icu-locale=es-CO') | Out-Null
+            } catch {
+                Remove-Item $datos -Recurse -Force -ErrorAction SilentlyContinue
+                New-Item -ItemType Directory -Force -Path $datos | Out-Null
+                Ejecutar (Join-Path $pgBin 'initdb.exe') @('-D', $datos, '-U', 'postgres', '-A', 'scram-sha-256',
+                    "--pwfile=$pw", '-E', 'UTF8', '--locale=C') | Out-Null
+            }
+        } finally { Remove-Item $pw -Force -ErrorAction SilentlyContinue }
+        # Solo escucha en este PC, en su propio puerto (no choca con otro PostgreSQL instalado).
+        Add-Content -Path (Join-Path $datos 'postgresql.conf') -Encoding ASCII -Value @(
+            '', '# Tienda RENACER', "port = $PuertoBase", "listen_addresses = 'localhost'")
+        New-Item -ItemType Directory -Force -Path $configDir | Out-Null
+        Set-Content -Path (Join-Path $configDir 'clave-postgres-admin.txt') -Value $claveAdmin -Encoding ASCII
+        $env:PGPASSWORD = $claveAdmin
+        Write-Host "Base creada en $datos (puerto $PuertoBase)."
+    } else {
+        $env:PGPASSWORD = (Get-Content (Join-Path $configDir 'clave-postgres-admin.txt') -ErrorAction SilentlyContinue | Select-Object -First 1)
+        Write-Host 'La base ya existía: se conservan sus datos.'
+    }
+
+    # Servicio de Windows: la base arranca sola con el PC, con la cuenta limitada NetworkService.
+    & icacls $datos /grant '*S-1-5-20:(OI)(CI)F' /T /Q | Out-Null
+    if (-not (Get-Service -Name $servicio -ErrorAction SilentlyContinue)) {
+        Ejecutar (Join-Path $pgBin 'pg_ctl.exe') @('register', '-N', $servicio, '-U', 'NT AUTHORITY\NetworkService',
+            '-D', $datos, '-S', 'auto', '-w') | Out-Null
+    }
+    Start-Service -Name $servicio
+    $listo = $false
+    for ($i = 0; $i -lt 30; $i++) {
+        & (Join-Path $pgBin 'pg_isready.exe') -h localhost -p $PuertoBase | Out-Null
+        if ($LASTEXITCODE -eq 0) { $listo = $true; break }
+        Start-Sleep -Seconds 2
+    }
+    if (-not $listo) { throw "La base no arrancó. Revise $datos\log" }
+
+    # ------------------------------------------------------------ Usuario de la tienda y configuración
+    if (-not $actualizacion) {
+        $claveBd = Clave
+        if ((Psql "SELECT 1 FROM pg_roles WHERE rolname='tienda'") -eq '1') {
+            Psql "ALTER ROLE tienda WITH LOGIN PASSWORD '$claveBd'" | Out-Null
+        } else {
+            Psql "CREATE ROLE tienda WITH LOGIN PASSWORD '$claveBd'" | Out-Null
+        }
+        if ((Psql "SELECT 1 FROM pg_database WHERE datname='pos'") -ne '1') { Psql 'CREATE DATABASE pos OWNER tienda' | Out-Null }
+
+        Paso 'Dueño de la tienda'
+        $usuario = $null; $claveDueno = $null
+        if ($ArchivoDueno -and (Test-Path $ArchivoDueno)) {
+            $l = Get-Content $ArchivoDueno -Encoding UTF8
+            Remove-Item $ArchivoDueno -Force
+            $usuario = "$($l[0])".Trim(); $claveDueno = "$($l[1])"
+        }
+        while ($usuario -notmatch '^[A-Za-z0-9._-]{3,}$') { $usuario = (Read-Host 'Usuario del dueño (sin espacios, p. ej. luis)').Trim() }
+        while (-not $claveDueno -or $claveDueno.Length -lt 8) {
+            $s = Read-Host 'Clave del dueño (mínimo 8 caracteres)' -AsSecureString
+            $claveDueno = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
+        }
+
+        $puertoApp = Puerto-Libre 8080
+        $carpetaW = $Carpeta.Replace('\', '/')
+        New-Item -ItemType Directory -Force -Path $configDir, (Join-Path $Carpeta 'respaldos') | Out-Null
+        # En .properties la barra invertida es especial: se duplica.
+        Set-Content -Path $configArchivo -Encoding UTF8 -Value @"
+# Configuracion de Tienda RENACER en este PC (la escribio el instalador).
+server.port=$puertoApp
+spring.datasource.url=jdbc:postgresql://localhost:$PuertoBase/pos
+spring.datasource.username=tienda
+spring.datasource.password=$claveBd
+pos.jwt.secret=$(Clave 48)
+pos.dueno.usuario=$usuario
+pos.dueno.password=$($claveDueno.Replace('\', '\\'))
+pos.respaldo.pg-dump=$carpetaW/pgsql/bin/pg_dump.exe
+# Para tener copia fuera del PC, cambie esto por una carpeta de OneDrive o Google Drive (con /).
+pos.respaldo.directorio=$carpetaW/respaldos
+logging.file.name=$carpetaW/logs/tienda.log
+"@
+        # Solo administradores y el sistema leen la configuración (tiene claves).
+        & icacls $configDir /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null
+    }
+    $puertoApp = ((Get-Content $configArchivo | Where-Object { $_ -match '^server\.port=' }) -replace 'server\.port=', '').Trim()
+    $url = "http://localhost:$puertoApp"
+
+    # ------------------------------------------------------------ Arranque automático del programa
+    Paso 'Arranque automático con Windows'
+    $accion = New-ScheduledTaskAction -Execute $java -Argument "-Xmx512m -jar `"$Carpeta\app.jar`"" -WorkingDirectory $Carpeta
+    $disparador = New-ScheduledTaskTrigger -AtStartup
+    $disparador.Delay = 'PT20S'   # da tiempo a que arranque la base
+    $cuenta = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    $ajustes = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 `
+        -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+    Register-ScheduledTask -TaskName $tarea -Action $accion -Trigger $disparador -Principal $cuenta -Settings $ajustes -Force | Out-Null
+    Start-ScheduledTask -TaskName $tarea
+
+    # ------------------------------------------------------------ Firewall: celulares en el WiFi de la tienda
+    Paso 'Permiso en el firewall'
+    Get-NetFirewallRule -DisplayName $tarea -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    New-NetFirewallRule -DisplayName $tarea -Direction Inbound -Protocol TCP -LocalPort $puertoApp `
+        -Action Allow -Profile Private, Domain | Out-Null
+
+    # ------------------------------------------------------------ Acceso directo (ventana propia, como un programa)
+    Paso 'Acceso directo en el escritorio'
+    $perfil = Join-Path $Carpeta 'navegador'
+    New-Item -ItemType Directory -Force -Path $perfil | Out-Null
+    & icacls $perfil /grant '*S-1-5-32-545:(OI)(CI)M' /Q | Out-Null   # la cajera (usuario normal) escribe ahí
+    $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
+        Where-Object { Test-Path $_ } | Select-Object -First 1
+    $argsEdge = "--app=$url --user-data-dir=`"$perfil`" --no-first-run --no-default-browser-check"
+    if ($ImpresionDirecta) { $argsEdge += ' --kiosk-printing' }
+    $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'Tienda RENACER.lnk'))
+    if ($edge) { $lnk.TargetPath = $edge; $lnk.Arguments = $argsEdge } else { $lnk.TargetPath = $url }
+    $icono = Join-Path $Carpeta 'icono.ico'
+    if (Test-Path $icono) { $lnk.IconLocation = $icono }
+    $lnk.Save()
+
+    # ------------------------------------------------------------ Comprobación
+    Paso 'Esperando a que el programa arranque (puede tardar un minuto)'
+    $listo = $false
+    for ($i = 0; $i -lt 60; $i++) {
+        try { Invoke-WebRequest -Uri "$url/api/salud" -UseBasicParsing -TimeoutSec 3 | Out-Null; $listo = $true; break }
+        catch { Start-Sleep -Seconds 2 }
+    }
+    Write-Host ''
+    if ($listo) {
+        Write-Host 'Tienda RENACER quedó instalada y funcionando.' -ForegroundColor Green
+        Write-Host "En este PC: acceso directo «Tienda RENACER» en el escritorio ($url)"
+        Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+            Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } |
+            ForEach-Object { Write-Host "Desde un celular en el mismo WiFi: http://$($_.IPAddress):$puertoApp" }
+        Write-Host ''
+        Read-Host 'Anote la dirección para los celulares y presione Enter para terminar'
+    } else {
+        Write-Host "El programa no respondió todavía. Espere un minuto y abra el acceso directo; si sigue sin abrir, revise $Carpeta\logs\tienda.log" -ForegroundColor Yellow
+        Read-Host 'Presione Enter para cerrar'
+        exit 2
+    }
+} catch {
+    Write-Host ''
+    Write-Host "No se pudo terminar la instalación: $($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "Detalle en $log"
+    Read-Host 'Presione Enter para cerrar'
+    exit 1
+} finally {
+    Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
+    Stop-Transcript | Out-Null
+}

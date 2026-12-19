@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import org.surta.backend.dto.request.AbonoRequest;
 import org.surta.backend.dto.request.ClienteRequest;
 import org.surta.backend.dto.response.ClienteResponse;
+import org.surta.backend.dto.response.ComprasClienteResponse;
 import org.surta.backend.dto.response.MovimientoFiadoResponse;
 import org.surta.backend.exception.ReglaNegocioException;
 import org.surta.backend.service.ClienteService;
@@ -31,6 +32,18 @@ public class ClienteController {
     @GetMapping
     public List<ClienteResponse> buscar(@RequestParam(required = false) String q) {
         return clienteService.buscar(q);
+    }
+
+    /** Todos los clientes (pestaña Clientes). */
+    @GetMapping("/todos")
+    public List<ClienteResponse> todos() {
+        return clienteService.todos();
+    }
+
+    /** Lo que ha comprado: total, número de compras y la lista de ventas. */
+    @GetMapping("/{id}/compras")
+    public ComprasClienteResponse compras(@PathVariable UUID id) {
+        return clienteService.compras(id);
     }
 
     @GetMapping("/atrasados")

@@ -47,7 +47,11 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
-                        .anyRequest().authenticated())
+                        .requestMatchers(HttpMethod.GET, "/api/salud").permitAll()
+                        .requestMatchers("/api/**").authenticated()
+                        // Lo demás es la página (frontend compilado en static/): en la instalación en un PC
+                        // el mismo programa entrega la página y la API por un solo puerto.
+                        .anyRequest().permitAll())
                 .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(rolDesdeClaim())))
                 .build();
     }

@@ -35,6 +35,7 @@ public class VentaServiceImpl implements VentaService {
     private final UsuarioRepository usuarios;
     private final MovimientoInventarioRepository movimientos;
     private final FiadoService fiadoService;
+    private final ClienteRepository clientes;
 
     /** Múltiplo al que se redondea el total hacia abajo (0 o 1 = sin redondeo). */
     @Value("${pos.zona:America/Bogota}")
@@ -52,6 +53,9 @@ public class VentaServiceImpl implements VentaService {
         // Bloquea el turno: si se está cerrando, espera y luego ya no lo encuentra abierto.
         TurnoCaja turno = turnos.findAbiertoForUpdate()
                 .orElseThrow(() -> new ReglaNegocioException("No se puede vender sin abrir la caja"));
+        // Cualquier venta puede ir a nombre de un cliente (para su historial); el fiado lo exige.
+        if (request.clienteId() != null && !clientes.existsById(request.clienteId()))
+            throw new RecursoNoEncontradoException("Cliente", request.clienteId());
 
         Instant ahora = Instant.now();
         Venta venta = new Venta();
@@ -137,7 +141,7 @@ public class VentaServiceImpl implements VentaService {
         if (pagado != total)
             throw new ReglaNegocioException("Los pagos ($" + pagado + ") no cuadran con el total ($" + total + ")");
 
-        if (fiado > 0) venta.setClienteId(request.clienteId());
+        venta.setClienteId(request.clienteId());
         Venta guardada = ventas.save(venta);
         // Después de guardar (el cargo apunta a la venta); si no se autoriza, la transacción deshace todo.
         if (fiado > 0) fiadoService.cargar(request.clienteId(), venta.getId(), fiado, usuarioId, request.autorizacion());

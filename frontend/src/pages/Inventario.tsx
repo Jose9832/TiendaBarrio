@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/api";
-import type { Producto, ProductoFicha, Proveedor } from "../api/types";
+import type { MovimientoProducto, Producto, ProductoFicha, Proveedor, VentaPorDefecto } from "../api/types";
 import { cantidad, cop, fechaHora, margen, normalizar, UNIDAD, uuid } from "../lib/format";
 import { useAccion, useCatalogo, useFichas, useProveedores } from "../lib/queries";
 import { useEsDueno } from "../store/sesion";
@@ -9,6 +9,8 @@ import { abrirModal, avisar, cerrarModal } from "../store/ui";
 import { Cargando, Segmentos, Vacio } from "../ui/Comunes";
 import { Icono } from "../ui/Icono";
 import { abrirImportar } from "./Importar";
+import { abrirRecibo } from "./Recibo";
+import { enEmpaques } from "../lib/venta";
 
 type Sub = "productos" | "pedido" | "proveedores";
 type Filtro = "todos" | "acaban" | "sinmov";
@@ -105,7 +107,7 @@ function Productos() {
               <tbody className="divide-y divide-stone-100">
                 {filas.map((p) => (
                   <tr key={p.id} className="hover:bg-stone-50">
-                    <td className="px-4 py-2"><p className="font-semibold">{p.nombre} {p.favorito && <span className="text-amber-500" title="Favorito">★</span>}</p>{p.alias && <p className="text-xs text-stone-400">{p.alias}</p>}</td>
+                    <td className="px-4 py-2"><p className="font-semibold">{dueno ? <button type="button" onClick={() => abrirFicha(p as ProductoFicha)} className="cursor-pointer text-left hover:underline">{p.nombre}</button> : p.nombre} {p.favorito && <span className="text-amber-500" title="Favorito">★</span>}</p>{p.alias && <p className="text-xs text-stone-400">{p.alias}</p>}</td>
                     {dueno && <td className="px-4 py-2 text-sm text-stone-600">{proveedores.find((x) => x.id === p.proveedorId)?.nombre ?? "—"}</td>}
                     <td className="px-4 py-2 text-right font-semibold tabular-nums"><Precio p={p} /></td>
                     {dueno && <>
@@ -122,7 +124,7 @@ function Productos() {
           <ul className="space-y-2 md:hidden">
             {filas.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4">
-                <div className="min-w-0"><p className="font-semibold">{p.nombre}</p><p className="text-sm text-stone-500"><Precio p={p} />{dueno && !p.precioLibre ? ` · costo ${cop(p.costo)}` : ""}</p></div>
+                <div className="min-w-0"><p className="font-semibold">{dueno ? <button type="button" onClick={() => abrirFicha(p as ProductoFicha)} className="cursor-pointer text-left hover:underline">{p.nombre}</button> : p.nombre}</p><p className="text-sm text-stone-500"><Precio p={p} />{dueno && !p.precioLibre ? ` · costo ${cop(p.costo)}` : ""}</p></div>
                 <div className="flex items-center gap-1"><Stock p={p} />{dueno && <BotonEditar p={p as ProductoFicha} />}</div>
               </li>
             ))}
@@ -135,29 +137,168 @@ function Productos() {
 
 const Precio = ({ p }: { p: Producto }) => p.precioLibre ? <span className="font-normal text-stone-500">Libre</span> : <>{cop(p.precioVenta)}{p.unidad === "LB" && <span className="text-xs font-normal text-stone-500">/lb</span>}
   {p.permiteMenudeo && p.precioEmpaque != null && <span className="block text-xs font-normal text-stone-500">{p.nombreEmpaque} x{p.unidadesPorEmpaque}: {cop(p.precioEmpaque)}</span>}</>;
-const Stock = ({ p }: { p: Producto }) => p.precioLibre ? <span className="text-xs font-semibold text-stone-400">no lleva</span>
-  : <span className={`inline-block rounded-lg px-2 py-0.5 font-bold tabular-nums ${p.stock <= 0 ? "bg-red-100 text-red-700" : p.seEstaAcabando ? "bg-amber-100 text-amber-800" : "text-stone-900"}`}>{cantidad(p.stock)} <span className="text-xs font-medium">{UNIDAD[p.unidad]}</span></span>;
+const Stock = ({ p }: { p: Producto }) => {
+  if (p.precioLibre) return <span className="text-xs font-semibold text-stone-400">no lleva</span>;
+  const e = enEmpaques(p);
+  return (
+    <span className={`inline-block rounded-lg px-2 py-0.5 text-right font-bold tabular-nums ${p.stock <= 0 ? "bg-red-100 text-red-700" : p.seEstaAcabando ? "bg-amber-100 text-amber-800" : "text-stone-900"}`}>
+      {e ? <>{e.empaques} <span className="text-xs font-medium">{(p.nombreEmpaque ?? "emp.").toLowerCase()}</span>{e.sueltas > 0 && <> + {cantidad(e.sueltas)} <span className="text-xs font-medium">und</span></>}</>
+        : <>{cantidad(p.stock)} <span className="text-xs font-medium">{UNIDAD[p.unidad]}</span></>}
+    </span>
+  );
+};
 const BotonEditar = ({ p }: { p: ProductoFicha }) => (
   <button type="button" title="Editar" aria-label={`Editar ${p.nombre}`} onClick={() => abrirProducto(p)} className="inline-flex size-10 cursor-pointer items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 hover:text-stone-900"><Icono nombre="editar" /></button>
 );
 
+// ---------------- Ficha del producto ----------------
+type PestanaFicha = "detalles" | "compras" | "ventas" | "historial";
+const SE_VENDE_POR: Record<VentaPorDefecto, string> = { PREGUNTAR: "Preguntar", UNIDAD: "Unidad suelta", EMPAQUE: "Empaque" };
+const TIPO_MOV: Record<MovimientoProducto["tipo"], [string, string]> = {
+  COMPRA: ["Compra", "bg-emerald-100 text-emerald-800"], INICIAL: ["Inicial", "bg-sky-100 text-sky-800"],
+  VENTA: ["Venta", "bg-zinc-900 text-white"], AJUSTE: ["Ajuste", "bg-violet-100 text-violet-800"], MERMA: ["Merma", "bg-red-100 text-red-700"]
+};
+
+function abrirFicha(p: ProductoFicha) {
+  abrirModal({ titulo: p.nombre, subtitulo: p.codigoBarras ? `Código ${p.codigoBarras}` : "Sin código de barras", ancho: "max-w-3xl", contenido: <FichaProducto p={p} /> });
+}
+
+function FichaProducto({ p }: { p: ProductoFicha }) {
+  const [pestana, setPestana] = useState<PestanaFicha>("detalles");
+  const movs = useQuery({ queryKey: ["movProducto", p.id], queryFn: () => api.movimientosProducto(p.id), enabled: pestana !== "detalles" });
+  const lista = movs.data ?? [];
+  const visibles = pestana === "compras" ? lista.filter((m) => m.tipo === "COMPRA" || m.tipo === "INICIAL")
+    : pestana === "ventas" ? lista.filter((m) => m.tipo === "VENTA" || (m.tipo === "AJUSTE" && m.ventaId))
+    : lista;
+  const n = p.unidadesPorEmpaque ?? 0;
+  const empaque = p.permiteMenudeo && n >= 2;
+  const nombreEmp = (p.nombreEmpaque ?? "Empaque");
+  /** Cantidad en unidades → «2 cajetillas + 3 und» cuando el producto tiene empaque. */
+  const cuanto = (u: number) => {
+    const abs = Math.abs(u);
+    if (!empaque || abs < n) return `${cantidad(abs)} ${UNIDAD[p.unidad]}`;
+    const e = Math.floor(abs / n), r = Math.round((abs - e * n) * 1000) / 1000;
+    return `${e} ${nombreEmp.toLowerCase()}${r > 0 ? ` + ${cantidad(r)} und` : ""}`;
+  };
+  const e = enEmpaques(p);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        {p.precioLibre ? <span className="chip bg-stone-100 text-stone-700">Precio libre</span> : (
+          <span className="chip bg-stone-100 text-stone-700">Se vende por: <strong className="ml-1">{empaque ? (p.ventaPorDefecto === "EMPAQUE" ? nombreEmp : SE_VENDE_POR[p.ventaPorDefecto]) : p.unidad === "LB" ? "Libra" : "Unidad"}</strong></span>
+        )}
+        {p.favorito && <span className="chip bg-amber-100 text-amber-800">★ Favorito</span>}
+        {p.seEstaAcabando && <span className="chip bg-amber-100 font-bold text-amber-800">Se está acabando</span>}
+      </div>
+
+      <Segmentos opciones={[["detalles", "Detalles"], ["compras", "Compras"], ["ventas", "Ventas"], ["historial", "Historial"]]} valor={pestana} cambiar={setPestana} />
+
+      {pestana === "detalles" ? (
+        <div className="space-y-3">
+          {!p.precioLibre && (
+            <section className="rounded-2xl border border-stone-200 p-4">
+              <h3 className="mb-3 text-sm font-bold text-stone-900">Existencias</h3>
+              <div className="grid grid-cols-3 gap-3 text-center">
+                {empaque ? <>
+                  <Dato titulo={nombreEmp + "s"} valor={e ? String(e.empaques) : "0"} />
+                  <Dato titulo="Sueltas" valor={e ? cantidad(e.sueltas) : cantidad(p.stock)} rojo={p.stock < 0} />
+                </> : <>
+                  <Dato titulo={p.unidad === "LB" ? "Libras" : "Unidades"} valor={cantidad(p.stock)} rojo={p.stock < 0} />
+                  <span />
+                </>}
+                <Dato titulo="Avisar con" valor={`${cantidad(p.stockMinimo)} ${UNIDAD[p.unidad]}`} />
+              </div>
+              {empaque && <p className="mt-2 text-center text-xs text-stone-500">En total {cantidad(p.stock)} unidades ({n} por {nombreEmp.toLowerCase()})</p>}
+            </section>
+          )}
+          {empaque && p.precioEmpaque != null && (
+            <section className="rounded-2xl border border-stone-200 p-4">
+              <h3 className="mb-3 text-sm font-bold text-stone-900">Por {nombreEmp.toLowerCase()} ({n} und)</h3>
+              <div className="grid grid-cols-3 gap-3 text-center">
+                <Dato titulo="Precio" valor={cop(p.precioEmpaque)} />
+                <Dato titulo="Costo" valor={cop(p.costo * n)} />
+                <Dato titulo="Margen" valor={`${margen(p.precioEmpaque, p.costo * n)} %`} rojo={margen(p.precioEmpaque, p.costo * n) < 0} />
+              </div>
+            </section>
+          )}
+          {!p.precioLibre && (
+            <section className="rounded-2xl border border-stone-200 p-4">
+              <h3 className="mb-3 text-sm font-bold text-stone-900">{empaque ? "Por unidad suelta" : p.unidad === "LB" ? "Por libra" : "Por unidad"}</h3>
+              <div className="grid grid-cols-3 gap-3 text-center">
+                <Dato titulo="Precio" valor={cop(p.precioVenta)} />
+                <Dato titulo="Costo" valor={cop(p.costo)} />
+                <Dato titulo="Margen" valor={`${margen(p.precioVenta, p.costo)} %`} rojo={margen(p.precioVenta, p.costo) < 0} />
+              </div>
+            </section>
+          )}
+        </div>
+      ) : movs.isLoading ? <Cargando /> : visibles.length === 0 ? (
+        <p className="py-8 text-center text-stone-500">{pestana === "compras" ? "Todavía no hay compras de este producto." : pestana === "ventas" ? "Todavía no se ha vendido." : "Sin movimientos."}</p>
+      ) : (
+        <ul className="max-h-96 divide-y divide-stone-200 overflow-y-auto">
+          {visibles.map((m) => {
+            const [etiqueta, color] = m.tipo === "AJUSTE" && m.ventaId ? ["Anulación", "bg-violet-100 text-violet-800"] : TIPO_MOV[m.tipo];
+            const total = m.costoTotalCompra ?? (m.costoUnitario != null ? Math.round(m.costoUnitario * m.cantidad) : null);
+            return (
+              <li key={m.id} className="flex items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <span className={`chip ${color}`}>{etiqueta}</span>
+                  <p className="mt-1 text-sm text-stone-700">
+                    {fechaHora(m.fecha)}{m.usuario ? ` · ${m.usuario}` : ""}{m.proveedor ? ` · ${m.proveedor}` : ""}
+                  </p>
+                  {m.nota && <p className="truncate text-xs text-stone-400">{m.nota}</p>}
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className={`font-bold tabular-nums ${m.cantidad < 0 ? "text-stone-900" : "text-emerald-700"}`}>{m.cantidad < 0 ? "−" : "+"}{cuanto(m.cantidad)}</p>
+                  {(m.tipo === "COMPRA" || m.tipo === "INICIAL") && total != null && <p className="text-xs text-stone-500 tabular-nums">{cop(total)} · {cop(m.costoUnitario ?? 0)} c/u</p>}
+                  {m.ventaId && <button type="button" onClick={async () => { try { abrirRecibo(await api.venta(m.ventaId!)); } catch { avisar("No se pudo abrir el recibo", "error"); } }} className="cursor-pointer text-xs font-semibold text-emerald-700 hover:underline">Ver recibo</button>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <div className="flex flex-wrap gap-2 border-t border-stone-200 pt-3">
+        <button type="button" onClick={() => abrirProducto(p)} className="boton-secundario flex-1">Editar</button>
+        {!p.precioLibre && <button type="button" onClick={() => abrirEntrada(p.proveedorId, [{ productoId: p.id, cantidad: "", costoUnitario: String(empaque ? p.costo * n : p.costo), porEmpaque: empaque }])} className="boton-secundario flex-1">Entrada de mercancía</button>}
+        <button type="button" onClick={cerrarModal} className="boton-primario flex-1">Cerrar</button>
+      </div>
+    </div>
+  );
+}
+
+const Dato = ({ titulo, valor, rojo = false }: { titulo: string; valor: string; rojo?: boolean }) => (
+  <div><p className="text-xs text-stone-500">{titulo}</p><p className={`text-lg font-bold tabular-nums ${rojo ? "text-red-600" : "text-stone-900"}`}>{valor}</p></div>
+);
+
 // ---------------- Producto ----------------
-function abrirProducto(p: ProductoFicha | null) {
+type OpcionesProducto = {
+  /** Código que se escaneó y no existe: el producto nuevo lo trae puesto. */
+  codigo?: string;
+  /** Al crear desde la caja: se suma al ticket de una vez. */
+  alCrear?: (p: Producto) => void;
+};
+
+export function abrirProducto(p: ProductoFicha | null, op: OpcionesProducto = {}) {
   abrirModal({
-    titulo: p ? "Editar producto" : "Nuevo producto",
-    subtitulo: p ? "Cambiar el precio no afecta ventas pasadas: el precio y el costo se copian en cada venta" : "El stock entra con una entrada de mercancía",
-    contenido: <FormProducto p={p} />
+    titulo: p ? "Editar producto" : "Crear nuevo producto",
+    subtitulo: p ? "Cambiar el precio no afecta ventas pasadas: el precio y el costo se copian en cada venta"
+      : op.codigo ? `El código ${op.codigo} no está registrado. Llene los datos y quedará guardado.` : "El stock entra con una entrada de mercancía",
+    contenido: <FormProducto p={p} op={op} />
   });
 }
 
-function FormProducto({ p }: { p: ProductoFicha | null }) {
+function FormProducto({ p, op = {} }: { p: ProductoFicha | null; op?: OpcionesProducto }) {
   const proveedores = useProveedores().data ?? [];
   const [f, setF] = useState({
     nombre: p?.nombre ?? "", alias: p?.alias ?? "", precioLibre: p?.precioLibre ?? false, unidad: p?.unidad ?? "UND",
     proveedorId: p?.proveedorId ?? "", precioVenta: String(p?.precioVenta ?? ""), costo: String(p?.costo ?? 0),
-    stockMinimo: String(p?.stockMinimo ?? 5), favorito: p?.favorito ?? false, codigoBarras: p?.codigoBarras ?? "",
+    stockMinimo: String(p?.stockMinimo ?? 5), favorito: p?.favorito ?? false, codigoBarras: p?.codigoBarras ?? op.codigo ?? "",
     permiteMenudeo: p?.permiteMenudeo ?? false, nombreEmpaque: p?.nombreEmpaque ?? "Cartón",
-    unidadesPorEmpaque: String(p?.unidadesPorEmpaque ?? 12), precioEmpaque: String(p?.precioEmpaque ?? "")
+    unidadesPorEmpaque: String(p?.unidadesPorEmpaque ?? 12), precioEmpaque: String(p?.precioEmpaque ?? ""),
+    ventaPorDefecto: (p?.ventaPorDefecto ?? "PREGUNTAR") as VentaPorDefecto
   });
   const menudeo = f.permiteMenudeo && !f.precioLibre && f.unidad === "UND";
   const unidadesEmp = Math.max(0, Math.floor(Number(f.unidadesPorEmpaque) || 0));
@@ -172,10 +313,17 @@ function FormProducto({ p }: { p: ProductoFicha | null }) {
       stockMinimo: f.precioLibre ? 0 : Number(f.stockMinimo) || 0, favorito: f.favorito,
       codigoBarras: f.codigoBarras.trim() || null, permiteMenudeo: menudeo,
       nombreEmpaque: menudeo ? f.nombreEmpaque.trim() : null, unidadesPorEmpaque: menudeo ? unidadesEmp : null,
-      precioEmpaque: menudeo ? Math.round(Number(f.precioEmpaque) || 0) : null
+      precioEmpaque: menudeo ? Math.round(Number(f.precioEmpaque) || 0) : null,
+      ventaPorDefecto: menudeo ? f.ventaPorDefecto : "PREGUNTAR" as VentaPorDefecto
     };
     return nuevo ? api.crearProducto(req) : api.editarProducto(req);
-  }, { ok: (r, nuevo) => { cerrarModal(); avisar(`«${r.nombre}» guardado`); if (nuevo && !r.precioLibre) setTimeout(() => avisar("Registre una entrada de mercancía para cargarle stock"), 400); } });
+  }, { ok: (r, nuevo) => {
+    cerrarModal(); avisar(`«${r.nombre}» guardado`);
+    if (nuevo && op.alCrear) { setTimeout(() => op.alCrear!(r), 50); return; }
+    if (nuevo && !r.precioLibre) setTimeout(() => avisar("Registre una entrada de mercancía para cargarle stock"), 400);
+  } });
+  const [confirmar, setConfirmar] = useState(false);
+  const eliminar = useAccion(() => api.eliminarProducto(p!.id), { ok: () => { cerrarModal(); avisar(`«${p!.nombre}» eliminado`); } });
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); guardar.mutate(!p); }} className="space-y-4">
@@ -228,6 +376,15 @@ function FormProducto({ p }: { p: ProductoFicha | null }) {
                     <p className="text-xs text-stone-500">Sugerido por unidad suelta (empaque ÷ unidades, redondeado a $50): <strong className="tabular-nums">{cop(sugerido)}</strong>
                       {Number(f.precioVenta) !== sugerido && <button type="button" onClick={() => setF({ ...f, precioVenta: String(sugerido) })} className="ml-2 cursor-pointer font-semibold text-zinc-900 underline">Usar</button>}</p>
                   )}
+                  <div>
+                    <span className="etiqueta">En la caja se vende por</span>
+                    <div className="grid grid-cols-3 gap-2">
+                      {([["EMPAQUE", f.nombreEmpaque || "Empaque"], ["UNIDAD", "Unidad suelta"], ["PREGUNTAR", "Preguntar"]] as [VentaPorDefecto, string][]).map(([v, t]) => (
+                        <button key={v} type="button" onClick={() => setF({ ...f, ventaPorDefecto: v })} className={`min-h-10 cursor-pointer rounded-xl border text-sm font-semibold ${f.ventaPorDefecto === v ? "border-zinc-900 bg-zinc-900 text-white" : "border-stone-300 bg-white text-stone-700"}`}>{t}</button>
+                      ))}
+                    </div>
+                    <p className="mt-1 text-xs text-stone-500">Al tocarlo o escanearlo: {f.ventaPorDefecto === "PREGUNTAR" ? "pregunta si va suelto o completo" : f.ventaPorDefecto === "EMPAQUE" ? `suma ${f.nombreEmpaque.toLowerCase() || "el empaque"} completo` : "suma una unidad suelta"}. En el ticket hay un botón para sumarlo de la otra forma.</p>
+                  </div>
                   <p className="text-xs text-stone-500">El stock y el costo van por unidad. En la caja se elige si lleva sueltas o {f.nombreEmpaque.toLowerCase() || "el empaque"} completo.</p>
                 </>
               )}
@@ -239,6 +396,18 @@ function FormProducto({ p }: { p: ProductoFicha | null }) {
         <input type="checkbox" className="size-5 accent-zinc-900" checked={f.favorito} onChange={(e) => setF({ ...f, favorito: e.target.checked })} /><span className="text-sm font-medium">Favorito (aparece arriba en la caja)</span>
       </label>
       <div className="flex gap-3 pt-2"><button type="button" onClick={cerrarModal} className="boton-secundario flex-1">Cancelar</button><button type="submit" disabled={guardar.isPending} className="boton-primario flex-1">Guardar</button></div>
+      {p && (confirmar ? (
+        <div className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-3">
+          <p className="text-sm text-red-800"><strong>¿Eliminar «{p.nombre}»?</strong> Deja de salir en la caja y en el inventario. Las ventas que ya se hicieron no cambian.
+            {!p.precioLibre && p.stock !== 0 && <> Tiene {cantidad(p.stock)} {UNIDAD[p.unidad]} en inventario que dejarán de contarse.</>}</p>
+          <div className="flex gap-3">
+            <button type="button" onClick={() => setConfirmar(false)} className="boton-secundario flex-1">No, dejarlo</button>
+            <button type="button" disabled={eliminar.isPending} onClick={() => eliminar.mutate(undefined)} className="flex-1 cursor-pointer rounded-xl bg-red-600 px-4 py-2.5 font-semibold text-white hover:bg-red-700 disabled:opacity-50">Sí, eliminar</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setConfirmar(true)} className="w-full cursor-pointer rounded-xl py-2 text-sm font-semibold text-red-700 hover:bg-red-50">Eliminar producto</button>
+      ))}
     </form>
   );
 }

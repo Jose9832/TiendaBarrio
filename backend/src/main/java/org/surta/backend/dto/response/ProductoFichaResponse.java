@@ -1,6 +1,7 @@
 package org.surta.backend.dto.response;
 
 import org.surta.backend.domain.UnidadMedida;
+import org.surta.backend.domain.VentaPorDefecto;
 
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -28,5 +29,7 @@ public record ProductoFichaResponse(
         boolean permiteMenudeo,
         String nombreEmpaque,
         Integer unidadesPorEmpaque,
-        Long precioEmpaque
+        Long precioEmpaque,
+        /** Con empaque: PREGUNTAR, UNIDAD o EMPAQUE (cómo se suma en la caja). */
+        VentaPorDefecto ventaPorDefecto
 ) {}

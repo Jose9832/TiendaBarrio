@@ -7,6 +7,8 @@ export type Medio = "EFECTIVO" | "NEQUI" | "DAVIPLATA" | "BREB" | "FIADO";
 export type EstadoVenta = "COMPLETADA" | "ANULADA";
 /** UNIDAD: suelto a precioVenta. EMPAQUE: el empaque completo a precioEmpaque (descuenta unidadesPorEmpaque). */
 export type Modalidad = "UNIDAD" | "EMPAQUE";
+/** Con empaque: cómo se suma en la caja al tocarlo o escanearlo. */
+export type VentaPorDefecto = "PREGUNTAR" | "UNIDAD" | "EMPAQUE";
 
 export interface LoginResponse { token: string; expiraEn: string; usuarioId: string; nombre: string; rol: Rol }
 export interface Credenciales { username: string; password: string }
@@ -19,6 +21,7 @@ export interface Producto {
   codigoBarras: string | null;
   /** Se vende suelto y también por empaque (cubeta, blíster, cartón…). El stock va en unidades. */
   permiteMenudeo: boolean; nombreEmpaque: string | null; unidadesPorEmpaque: number | null; precioEmpaque: number | null;
+  ventaPorDefecto: VentaPorDefecto;
 }
 /** ProductoFichaResponse: solo dueño. */
 export interface ProductoFicha extends Producto { proveedorId: string | null; costo: number; stockMinimo: number }
@@ -26,7 +29,7 @@ export interface ProductoRequest {
   id: string; nombre: string; alias: string | null; categoriaId: string | null; proveedorId: string | null;
   precioVenta: number; costo: number; stockMinimo: number; unidad: Unidad; favorito: boolean; precioLibre: boolean;
   codigoBarras: string | null; permiteMenudeo: boolean; nombreEmpaque: string | null;
-  unidadesPorEmpaque: number | null; precioEmpaque: number | null;
+  unidadesPorEmpaque: number | null; precioEmpaque: number | null; ventaPorDefecto: VentaPorDefecto;
 }
 
 export interface LineaVenta { productoId: string; cantidad: number; precioUnitario?: number | null; descripcion?: string | null; modalidad?: Modalidad }
@@ -62,6 +65,16 @@ export interface ClienteRequest { id: string; nombre: string; apodo: string | nu
 export interface MovimientoFiado {
   id: string; tipo: "CARGO" | "ABONO"; monto: number; medio: Medio | null; ventaId: string | null;
   fecha: string; nota: string | null; autorizadoPorDueno: boolean;
+}
+
+/** Historial de compras de un cliente (sin anuladas en las cuentas). */
+export interface ComprasCliente { numeroCompras: number; totalGastado: number; ultimaCompra: string | null; ventas: Venta[] }
+
+export type TipoMovimiento = "VENTA" | "COMPRA" | "AJUSTE" | "MERMA" | "INICIAL";
+/** Movimiento de inventario de un producto: cantidad en unidades, con signo. */
+export interface MovimientoProducto {
+  id: string; fecha: string; tipo: TipoMovimiento; cantidad: number; costoUnitario: number | null; costoTotalCompra: number | null;
+  proveedor: string | null; usuario: string | null; ventaId: string | null; nota: string | null;
 }
 
 /** porEmpaque: cantidad en empaques y costoUnitario del empaque (el backend lo pasa a unidades). */

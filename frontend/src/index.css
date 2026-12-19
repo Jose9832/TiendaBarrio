@@ -65,3 +65,42 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; marg
 .tirilla .raya { border-top: 1px dashed #000; margin: 1.5mm 0; }
 .tirilla .grande { font-size: 1.25em; font-weight: 700; }
 .tirilla .negrita { font-weight: 700; }
+
+/* ---------- Modo oscuro ----------
+   Se activa con la clase «oscuro» en <html> (botón del encabezado; se recuerda en el navegador).
+   En vez de repetir dark: en cada componente, se cambian los colores del tema: la escala stone se
+   invierte (fondos oscuros, letras claras) y los tonos claros de avisos pasan a tonos oscuros.
+   Solo en pantalla: la tirilla impresa siempre sale en blanco y negro. */
+@media screen {
+  html.oscuro {
+    color-scheme: dark;
+    --color-stone-50: #151311; --color-stone-100: #292524; --color-stone-200: #3a3532; --color-stone-300: #57534e;
+    --color-stone-400: #78716c; --color-stone-500: #a8a29e; --color-stone-600: #c4bfbb; --color-stone-700: #d6d3d1;
+    --color-stone-800: #e7e5e4; --color-stone-900: #f5f5f4; --color-stone-950: #000;
+    --color-zinc-800: #52525b; --color-zinc-900: #3f3f46;
+    --color-amber-50: #2b1705; --color-amber-100: #451a03; --color-amber-200: #78350f; --color-amber-300: #92400e;
+    --color-amber-700: #fcd34d; --color-amber-800: #fde68a; --color-amber-900: #fef3c7;
+    --color-red-50: #2a0a0a; --color-red-100: #450a0a; --color-red-200: #7f1d1d; --color-red-300: #991b1b;
+    --color-red-700: #fca5a5; --color-red-800: #fecaca; --color-red-900: #fee2e2; --color-red-600: #f87171;
+    --color-emerald-50: #022c22; --color-emerald-100: #064e3b; --color-emerald-200: #065f46;
+    --color-emerald-700: #6ee7b7; --color-emerald-800: #a7f3d0; --color-emerald-900: #d1fae5;
+    --color-sky-50: #082f49; --color-sky-100: #0c4a6e; --color-sky-800: #bae6fd; --color-sky-900: #e0f2fe;
+    --color-violet-100: #3b0764; --color-violet-800: #ddd6fe;
+  }
+  /* El encabezado ya es oscuro: conserva sus colores originales. */
+  html.oscuro header { --color-zinc-800: #27272a; --color-zinc-900: #18181b; }
+  html.oscuro body { background-color: #0c0a09; color: #f5f5f4; }
+  html.oscuro .bg-white { background-color: #1c1917; }
+  html.oscuro .text-zinc-900 { color: #fafafa; }
+  html.oscuro .border-zinc-900 { border-color: #d4d4d8; }
+  html.oscuro .bg-red-600 { background-color: #dc2626; }
+  html.oscuro .boton-primario { background-color: #e7e5e4; color: #1c1917; }
+  html.oscuro .boton-primario:hover { background-color: #fafaf9; }
+  html.oscuro .boton-secundario { border-color: #44403c; background-color: #1c1917; color: #e7e5e4; }
+  html.oscuro .boton-secundario:hover { background-color: #292524; }
+  html.oscuro .campo { border-color: #44403c; background-color: #151311; color: #f5f5f4; }
+  html.oscuro .campo:focus { border-color: #d6d3d1; box-shadow: 0 0 0 3px #292524; }
+  html.oscuro .tarjeta { border-color: #292524; background-color: #1c1917; }
+  html.oscuro .etiqueta { color: #d6d3d1; }
+  html.oscuro .tecla { border-color: rgba(255, 255, 255, 0.25); }
+}

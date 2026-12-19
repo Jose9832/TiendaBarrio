@@ -34,3 +34,6 @@ build/
 
 ### Respaldos de la base (datos reales: nunca al repositorio) ###
 respaldos/
+
+### Frontend compilado (lo copia instalador/empaquetar.ps1) ###
+src/main/resources/static/

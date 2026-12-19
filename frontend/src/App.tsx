@@ -4,6 +4,7 @@ import logo from "./assets/logo.jpg";
 import { TIENDA } from "./lib/tienda";
 import { fechaHora, fechaLocal, hoy, hora } from "./lib/format";
 import { useCaja } from "./lib/queries";
+import { useTema } from "./lib/tema";
 import { useEsDueno, useSesion } from "./store/sesion";
 import { useTicket } from "./store/ticket";
 import { type Pestana, useUi } from "./store/ui";
@@ -15,6 +16,7 @@ import Caja from "./pages/Caja";
 import Ventas from "./pages/Ventas";
 import Inventario from "./pages/Inventario";
 import Fiado from "./pages/Fiado";
+import Clientes from "./pages/Clientes";
 import Turno from "./pages/Turno";
 
 const PESTANAS: { id: Pestana; texto: string; soloDueno?: boolean }[] = [
@@ -22,6 +24,7 @@ const PESTANAS: { id: Pestana; texto: string; soloDueno?: boolean }[] = [
   { id: "caja", texto: "Caja" },
   { id: "ventas", texto: "Ventas" },
   { id: "inventario", texto: "Inventario" },
+  { id: "clientes", texto: "Clientes" },
   { id: "fiado", texto: "Fiado" },
   { id: "turno", texto: "Turno" }
 ];
@@ -42,6 +45,7 @@ function Tienda() {
   const qc = useQueryClient();
   const [enLinea, setEnLinea] = useState(navigator.onLine);
   const visibles = PESTANAS.filter((p) => !p.soloDueno || dueno);
+  const { tema, cambiar: cambiarTema } = useTema();
 
   useEffect(() => {
     const on = () => setEnLinea(true), off = () => setEnLinea(false);
@@ -56,28 +60,31 @@ function Tienda() {
     <div className="flex min-h-dvh flex-col pb-40 md:pb-8">
       <header className="sticky top-0 z-40 bg-zinc-900 text-white shadow">
         <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 shrink-0 items-center gap-2.5">
             <img src={logo} alt={`Logo ${TIENDA.nombre}`} className="size-10 shrink-0 rounded-full border border-zinc-700 bg-white object-cover" />
             <div className="min-w-0">
               <p className="truncate text-base leading-tight font-bold sm:text-lg">{TIENDA.nombre}</p>
-              <p className="hidden truncate text-xs text-zinc-400 sm:block">{TIENDA.eslogan}</p>
+              <p className="hidden truncate text-xs text-zinc-400 sm:block md:hidden 2xl:block">{TIENDA.eslogan}</p>
             </div>
           </div>
           <nav className="ml-2 hidden gap-1 md:flex">
             {visibles.map((p) => (
-              <button key={p.id} type="button" onClick={() => ir(p.id)} className={`flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition ${pestana === p.id ? "bg-white/15 text-white" : "text-zinc-400 hover:bg-white/10 hover:text-white"}`}>
-                <Icono nombre={p.id} />{p.texto}
+              <button key={p.id} type="button" title={p.texto} onClick={() => ir(p.id)} className={`flex cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-sm font-semibold transition ${pestana === p.id ? "bg-white/15 text-white" : "text-zinc-400 hover:bg-white/10 hover:text-white"}`}>
+                <Icono nombre={p.id} /><span className="hidden lg:inline">{p.texto}</span>
               </button>
             ))}
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-2">
-            <button type="button" onClick={() => ir("turno")} className={`hidden cursor-pointer items-center rounded-full px-3 py-1 text-xs font-semibold lg:inline-flex ${caja ? "bg-white/10 text-zinc-200" : "bg-amber-500 text-zinc-950"}`}>{textoCaja}</button>
+            <button type="button" onClick={() => ir("turno")} className={`hidden cursor-pointer items-center rounded-full px-3 py-1 text-xs font-semibold xl:inline-flex ${caja ? "bg-white/10 text-zinc-200" : "bg-amber-500 text-zinc-950"}`}>{textoCaja}</button>
             <span className="hidden items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-zinc-200 sm:inline-flex">
               {sesion.nombre} <span className="rounded-full bg-white/15 px-1.5 text-[10px] font-bold">{dueno ? "DUEÑO" : "CAJERO"}</span>
             </span>
-            <span className="hidden items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium xl:flex">
+            <span className="hidden items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium 2xl:flex">
               <span className={`size-2 rounded-full ${enLinea ? "bg-emerald-400" : "bg-red-400"}`} />{enLinea ? "En línea" : "Sin internet"}
             </span>
+            <button type="button" onClick={cambiarTema} title={tema === "oscuro" ? "Cambiar a fondo blanco" : "Cambiar a fondo negro"} aria-label={tema === "oscuro" ? "Cambiar a fondo blanco" : "Cambiar a fondo negro"} className="cursor-pointer rounded-full bg-white/10 p-1.5 text-zinc-200 hover:bg-white/20">
+              <Icono nombre={tema === "oscuro" ? "sol" : "luna"} className="size-4" />
+            </button>
             <button type="button" onClick={() => { nuevaVenta(); useUi.getState().cerrar(); salir(); qc.clear(); /* que no queden datos del usuario anterior */ }} className="cursor-pointer rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-zinc-200 hover:bg-white/20">Salir</button>
           </div>
         </div>
@@ -88,6 +95,7 @@ function Tienda() {
         {pestana === "caja" && <Caja />}
         {pestana === "ventas" && <Ventas />}
         {pestana === "inventario" && <Inventario />}
+        {pestana === "clientes" && <Clientes />}
         {pestana === "fiado" && <Fiado />}
         {pestana === "turno" && <Turno />}
       </main>

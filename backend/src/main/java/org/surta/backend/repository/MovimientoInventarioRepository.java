@@ -40,4 +40,7 @@ public interface MovimientoInventarioRepository extends JpaRepository<Movimiento
     List<Object[]> vendidoPorProductoDesde(@Param("desde") Instant desde);
 
     List<MovimientoInventario> findByReferencia(String referencia);
+
+    /** Los últimos movimientos de un producto, para su ficha. */
+    List<MovimientoInventario> findTop300ByProductoIdOrderByFechaDesc(UUID productoId);
 }

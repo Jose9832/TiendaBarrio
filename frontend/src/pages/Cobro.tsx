@@ -73,7 +73,7 @@ function Cobro({ inicial }: { inicial: Tab }) {
       id: ticket.id,
       lineas: ticket.lineas,
       pagos,
-      clienteId: fiado > 0 ? cliente?.id : null,
+      clienteId: cliente?.id ?? null, // en cualquier venta: queda en el historial del cliente
       autorizacion: necesitaClave ? { username: auth.username.trim(), password: auth.password } : null
     });
   }
@@ -176,7 +176,8 @@ function Cobro({ inicial }: { inicial: Tab }) {
         </label>
       )}
 
-      {fiado > 0 && <ElegirVecino elegido={cliente} elegir={(c) => { setCliente(c); setPedirAuth(false); }} monto={fiado} />}
+      {fiado > 0 ? <ElegirVecino elegido={cliente} elegir={(c) => { setCliente(c); setPedirAuth(false); }} monto={fiado} />
+        : <ClienteOpcional elegido={cliente} elegir={setCliente} />}
 
       {fiado > 0 && cliente && (
         cliente.bloqueado ? (
@@ -231,6 +232,38 @@ function ElegirVecino({ elegido, elegir, monto }: { elegido: Cliente | null; ele
           );
         })}
       </div>
+    </div>
+  );
+}
+
+/** Fuera del fiado el cliente es opcional: solo sirve para que la compra quede en su historial. */
+function ClienteOpcional({ elegido, elegir }: { elegido: Cliente | null; elegir: (c: Cliente | null) => void }) {
+  const [abierto, setAbierto] = useState(false);
+  const [texto, setTexto] = useState("");
+  const { data = [], isFetching } = useQuery({ queryKey: ["clientes", texto.trim()], queryFn: () => api.clientes(texto), enabled: abierto && !!texto.trim() });
+  if (elegido) return (
+    <div className="flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-sm">
+      <span className="min-w-0 truncate">Cliente: <strong>{elegido.nombre}</strong>{elegido.apodo ? ` · ${elegido.apodo}` : ""}</span>
+      <button type="button" onClick={() => elegir(null)} className="shrink-0 cursor-pointer text-xs font-semibold text-red-600 hover:underline">Quitar</button>
+    </div>
+  );
+  if (!abierto) return (
+    <button type="button" onClick={() => setAbierto(true)} className="w-full cursor-pointer rounded-xl border border-dashed border-stone-300 px-3 py-2 text-left text-sm font-semibold text-stone-600 hover:border-stone-500 hover:text-stone-900">+ Agregar cliente (opcional)</button>
+  );
+  return (
+    <div className="space-y-2">
+      <input type="search" autoFocus aria-label="Buscar cliente" className="campo py-2 text-sm" placeholder="Buscar cliente por nombre, apodo o celular…" value={texto} onChange={(e) => setTexto(e.target.value)} />
+      {texto.trim() && (
+        <div className="max-h-48 space-y-1.5 overflow-y-auto">
+          {data.length === 0 && !isFetching && <p className="py-2 text-center text-xs text-stone-500">No se encontró. El dueño lo registra en Clientes.</p>}
+          {data.map((c) => (
+            <button key={c.id} type="button" onClick={() => { elegir(c); setAbierto(false); setTexto(""); }} className="w-full cursor-pointer rounded-xl border border-stone-200 bg-white px-3 py-2 text-left text-sm hover:border-stone-400">
+              <span className="font-semibold text-stone-900">{c.nombre}</span> <span className="text-xs text-stone-500">{c.apodo}{c.telefono ? ` · ${c.telefono}` : ""}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <button type="button" onClick={() => { setAbierto(false); setTexto(""); }} className="cursor-pointer text-xs font-semibold text-stone-500 hover:underline">Sin cliente</button>
     </div>
   );
 }

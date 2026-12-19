@@ -143,4 +143,37 @@ class ClienteControllerTest extends ApiTest {
                 .andExpect(jsonPath("$.errores.nombre").exists())
                 .andExpect(jsonPath("$.errores.limiteFiado").exists());
     }
+
+    @Test
+    void venta_en_efectivo_a_nombre_de_un_cliente_queda_en_su_historial() throws Exception {
+        UUID carlos = crearCliente(0);
+        abrirCaja();
+        String venta = """
+                {"id":"%s","lineas":[{"productoId":"%s","cantidad":2}],
+                 "pagos":[{"medio":"EFECTIVO","monto":20000,"recibido":20000}],"clienteId":"%s"}""";
+        enviar(post("/api/ventas"), cajero, venta.formatted(UUID.randomUUID(), arroz, carlos))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.clienteId").value(carlos.toString()));
+
+        enviar(get("/api/clientes/" + carlos + "/compras"), cajero)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.numeroCompras").value(1))
+                .andExpect(jsonPath("$.totalGastado").value(20_000))
+                .andExpect(jsonPath("$.ventas.length()").value(1));
+        // Pagó en efectivo: no queda debiendo.
+        enviar(get("/api/clientes/" + carlos), cajero).andExpect(jsonPath("$.saldo").value(0));
+        enviar(get("/api/clientes/todos"), cajero)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(carlos)).exists());
+    }
+
+    @Test
+    void venta_con_cliente_que_no_existe_responde_404() throws Exception {
+        abrirCaja();
+        String venta = """
+                {"id":"%s","lineas":[{"productoId":"%s","cantidad":1}],
+                 "pagos":[{"medio":"EFECTIVO","monto":10000}],"clienteId":"%s"}""";
+        enviar(post("/api/ventas"), cajero, venta.formatted(UUID.randomUUID(), arroz, UUID.randomUUID()))
+                .andExpect(status().isNotFound());
+    }
 }

@@ -46,4 +46,18 @@ class AuthControllerTest extends ApiTest {
     void con_token_valido_entra() throws Exception {
         enviar(get("/api/productos"), cajero).andExpect(status().isOk());
     }
+
+    @Test
+    void salud_responde_sin_token() throws Exception {
+        enviar(get("/api/salud"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("ok"));
+    }
+
+    @Test
+    void lo_que_no_es_api_es_la_pagina_y_no_pide_token() throws Exception {
+        // En las pruebas no hay frontend compilado: sin token responde 404, no 401.
+        enviar(get("/assets/no-existe.js"), null).andExpect(status().isNotFound());
+        enviar(get("/api/ventas"), null).andExpect(status().isUnauthorized());
+    }
 }

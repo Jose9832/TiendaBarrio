@@ -1,6 +1,7 @@
 package org.surta.backend.service;
 
 import org.surta.backend.dto.request.ProductoRequest;
+import org.surta.backend.dto.response.MovimientoProductoResponse;
 import org.surta.backend.dto.response.ProductoFichaResponse;
 import org.surta.backend.dto.response.ProductoResponse;
 
@@ -15,6 +16,15 @@ public interface ProductoService {
     ProductoResponse actualizar(UUID id, ProductoRequest request);
 
     ProductoResponse obtener(UUID id);
+
+    /**
+     * Quita el producto del catálogo. No se borra de la base: las ventas y movimientos viejos lo siguen nombrando.
+     * Libera su código de barras para que se pueda usar en otro producto.
+     */
+    void eliminar(UUID id);
+
+    /** Últimos movimientos de inventario del producto (compras, ventas, ajustes), el más reciente primero. */
+    List<MovimientoProductoResponse> movimientos(UUID id);
 
     /** Por nombre o alias; sin texto devuelve los favoritos. */
     List<ProductoResponse> buscar(String texto);

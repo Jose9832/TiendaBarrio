@@ -9,6 +9,8 @@ import { abrirModal, avisar, cerrarModal, useUi } from "../store/ui";
 import { BotonesRapidos, Cargando } from "../ui/Comunes";
 import { Icono } from "../ui/Icono";
 import { abrirCobro } from "./Cobro";
+import { abrirProducto } from "./Inventario";
+import { useEsDueno } from "../store/sesion";
 
 export default function Caja() {
   const caja = useCaja();
@@ -52,6 +54,7 @@ function PantallaVenta({ turno }: { turno: Turno }) {
   const libres = productos.filter((p) => p.precioLibre);
   const favoritos = productos.filter((p) => p.favorito);
   const viejo = fechaLocal(turno.abiertoEn) !== hoy();
+  const esDueno = useEsDueno();
 
   const lista = useMemo(() => {
     const t = normalizar(buscar);
@@ -61,10 +64,29 @@ function PantallaVenta({ turno }: { turno: Turno }) {
       .sort((a, b) => Number(a.precioLibre) - Number(b.precioLibre) || a.nombre.localeCompare(b.nombre, "es"));
   }, [productos, buscar, filtro]);
 
+  // El lector escribe como un teclado muy rápido y termina con Enter. Si no hay ningún campo con el cursor,
+  // igual se toma el código: así se puede escanear sin hacer clic primero en el buscador.
+  const escanear = useRef<(codigo: string) => void>(() => {});
+  escanear.current = (codigo: string) => {
+    const p = porCodigo(codigo);
+    if (p) tocar(p); else codigoNuevo(codigo.trim());
+  };
+
   // Atajos: F1 buscar · F2 cobrar · F4 fiado
   useEffect(() => {
+    let codigo = "";
+    let ultima = 0;
     const tecla = (e: KeyboardEvent) => {
       if (useUi.getState().modal) { if (e.key === "Escape") cerrarModal(); return; }
+      const t = e.target as HTMLElement | null;
+      const enCampo = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+      if (!enCampo) {
+        const ahora = performance.now();
+        if (ahora - ultima > 80) codigo = "";
+        ultima = ahora;
+        if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) codigo += e.key;
+        else if (e.key === "Enter" && codigo.length >= 6) { e.preventDefault(); const c = codigo; codigo = ""; escanear.current(c); return; }
+      }
       if (e.key === "F1") { e.preventDefault(); buscador.current?.focus(); }
       if (e.key === "F2" && useTicket.getState().lineas.length) { e.preventDefault(); abrirCobro("efectivo"); }
       if (e.key === "F4" && useTicket.getState().lineas.length) { e.preventDefault(); abrirCobro("fiado"); }
@@ -76,14 +98,24 @@ function PantallaVenta({ turno }: { turno: Turno }) {
   function tocar(p: Producto) {
     if (p.precioLibre) return abrirModal({ titulo: `${p.nombre} (precio libre)`, subtitulo: "Para lo que no está en el catálogo", ancho: "max-w-md", contenido: <ModalPrecioLibre producto={p} /> });
     if (p.unidad === "LB") return abrirModal({ titulo: p.nombre, subtitulo: `${cop(p.precioVenta)} la libra · Hay ${cantidad(p.stock)} lb`, ancho: "max-w-md", contenido: <ModalLibra producto={p} /> });
+    if (p.permiteMenudeo && p.ventaPorDefecto === "EMPAQUE") return sumarConAviso(p, 1, "EMPAQUE");
+    if (p.permiteMenudeo && p.ventaPorDefecto === "UNIDAD") return sumarConAviso(p, 1, "UNIDAD");
     if (p.permiteMenudeo) return abrirModal({ titulo: p.nombre, subtitulo: `¿Suelto o por ${p.nombreEmpaque?.toLowerCase()}? · Hay ${cantidad(p.stock)} und`, ancho: "max-w-md", contenido: <ModalEmpaque producto={p} /> });
     sumarConAviso(p, 1, "UNIDAD");
   }
 
-  /** Lector de código de barras: escribe el código y manda Enter. */
+  /** Lector de código de barras o QR: escribe el código y manda Enter. */
   function porCodigo(codigo: string) {
     const c = codigo.trim();
     return c ? productos.find((p) => p.codigoBarras === c) : undefined;
+  }
+
+  /** Parece un código (sin espacios, 6 o más caracteres, con números) y no es de ningún producto. */
+  const pareceCodigo = (c: string) => /^[0-9A-Za-z.\-_/]{6,}$/.test(c) && /\d/.test(c);
+
+  function codigoNuevo(c: string) {
+    if (!esDueno) return avisar(`El código ${c} no está registrado. Pídale al dueño que cree el producto.`, "error");
+    abrirProducto(null, { codigo: c, alCrear: tocar });
   }
 
   if (isLoading) return <Cargando texto="Cargando productos…" />;
@@ -116,6 +148,7 @@ function PantallaVenta({ turno }: { turno: Turno }) {
                 if (e.key === "Enter") {
                   const escaneado = porCodigo(buscar);
                   if (escaneado || lista.length === 1) { e.preventDefault(); setBuscar(""); tocar(escaneado ?? lista[0]); }
+                  else if (lista.length === 0 && pareceCodigo(buscar.trim())) { e.preventDefault(); const c = buscar.trim(); setBuscar(""); codigoNuevo(c); }
                 }
               }} />
             <kbd className="tecla pointer-events-none absolute top-4 right-4 hidden text-stone-500 lg:inline">F1</kbd>
@@ -177,6 +210,11 @@ function PantallaVenta({ turno }: { turno: Turno }) {
                         : conEmpaque ? `${cantidadLinea({ cantidad: l.cantidad, precioUnitario: l.precio, modalidad: l.modalidad }, p)} · ${cop(l.precio)} c/u` : `${cop(l.precio)} c/u`}
                       {sinStock && <span className="ml-1 font-semibold text-amber-700">· sin stock suficiente</span>}
                     </p>
+                    {p?.permiteMenudeo && (
+                      <button type="button" onClick={() => sumarConAviso(p, 1, l.modalidad === "EMPAQUE" ? "UNIDAD" : "EMPAQUE")} className="mt-0.5 cursor-pointer text-xs font-semibold text-emerald-700 hover:underline">
+                        + 1 {l.modalidad === "EMPAQUE" ? "suelta" : (p.nombreEmpaque ?? "empaque").toLowerCase()}
+                      </button>
+                    )}
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     {p && !p.precioLibre && p.unidad !== "LB" ? (

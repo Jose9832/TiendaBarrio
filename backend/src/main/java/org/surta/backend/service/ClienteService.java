@@ -2,6 +2,7 @@ package org.surta.backend.service;
 
 import org.surta.backend.dto.request.ClienteRequest;
 import org.surta.backend.dto.response.ClienteResponse;
+import org.surta.backend.dto.response.ComprasClienteResponse;
 
 import java.util.List;
 import java.util.UUID;
@@ -21,4 +22,10 @@ public interface ClienteService {
 
     /** Los que deben y pasaron los días permitidos sin abonar, del más atrasado al menos. */
     List<ClienteResponse> atrasados();
+
+    /** Todos los clientes, por nombre (pestaña Clientes). */
+    List<ClienteResponse> todos();
+
+    /** Historial de compras del cliente. */
+    ComprasClienteResponse compras(UUID id);
 }

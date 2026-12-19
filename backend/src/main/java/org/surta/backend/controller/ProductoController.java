@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import org.surta.backend.dto.request.ImportarProductosRequest;
 import org.surta.backend.dto.request.ProductoRequest;
 import org.surta.backend.dto.response.ImportacionResponse;
+import org.surta.backend.dto.response.MovimientoProductoResponse;
 import org.surta.backend.dto.response.ProductoFichaResponse;
 import org.surta.backend.dto.response.ProductoResponse;
 import org.surta.backend.exception.ReglaNegocioException;
@@ -64,6 +65,21 @@ public class ProductoController {
     public ProductoResponse actualizar(@PathVariable UUID id, @Valid @RequestBody ProductoRequest request) {
         if (!id.equals(request.id())) throw new ReglaNegocioException("El id de la URL no coincide con el del cuerpo");
         return productoService.actualizar(id, request);
+    }
+
+    /** Compras, ventas y demás movimientos del producto, para su ficha. Solo el dueño (trae costos). */
+    @GetMapping("/{id}/movimientos")
+    @PreAuthorize("hasRole('DUENO')")
+    public List<MovimientoProductoResponse> movimientos(@PathVariable UUID id) {
+        return productoService.movimientos(id);
+    }
+
+    /** Quitar un producto mal creado o que ya no se vende. Las ventas pasadas no cambian. */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('DUENO')")
+    public void eliminar(@PathVariable UUID id) {
+        productoService.eliminar(id);
     }
 
     /** Catálogo de otro sistema (Excel/CSV de Tiendatek leído en el navegador): crea o actualiza precios. */

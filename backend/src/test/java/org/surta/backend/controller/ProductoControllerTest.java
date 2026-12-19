@@ -127,4 +127,53 @@ class ProductoControllerTest extends ApiTest {
                 .andExpect(jsonPath("$[?(@.id=='%s')].precioEmpaque".formatted(id)).value(16500))
                 .andExpect(jsonPath("$[?(@.id=='%s')].codigoBarras".formatted(id)).value("770999"));
     }
+
+    @Test
+    void dueno_elimina_y_el_codigo_queda_libre() throws Exception {
+        UUID id = UUID.randomUUID();
+        String cuerpo = """
+                {"id":"%s","nombre":"Mal creado","precioVenta":100,"costo":0,"stockMinimo":0,"unidad":"UND",
+                 "favorito":false,"codigoBarras":"7702435408077"}""";
+        enviar(post("/api/productos"), dueno, cuerpo.formatted(id)).andExpect(status().isCreated());
+
+        enviar(delete("/api/productos/" + id), cajero).andExpect(status().isForbidden());
+        enviar(delete("/api/productos/" + id), dueno).andExpect(status().isNoContent());
+
+        enviar(get("/api/productos/catalogo"), cajero)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(id)).doesNotExist());
+        // El mismo código se puede usar en el producto bien creado.
+        enviar(post("/api/productos"), dueno, cuerpo.formatted(UUID.randomUUID())).andExpect(status().isCreated());
+    }
+
+    @Test
+    void eliminar_producto_inexistente_responde_404() throws Exception {
+        enviar(delete("/api/productos/" + UUID.randomUUID()), dueno).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void se_vende_por_empaque_por_defecto_y_la_ficha_trae_los_movimientos() throws Exception {
+        UUID id = UUID.randomUUID();
+        enviar(post("/api/productos"), dueno, """
+                {"id":"%s","nombre":"Cigarrillos Rumba","precioVenta":250,"costo":130,"stockMinimo":2,"unidad":"UND",
+                 "favorito":false,"permiteMenudeo":true,"nombreEmpaque":"Cajetilla","unidadesPorEmpaque":20,
+                 "precioEmpaque":5000,"ventaPorDefecto":"EMPAQUE"}""".formatted(id))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.ventaPorDefecto").value("EMPAQUE"));
+
+        enviar(get("/api/productos/" + id + "/movimientos"), cajero).andExpect(status().isForbidden());
+        enviar(get("/api/productos/" + id + "/movimientos"), dueno)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void sin_empaque_siempre_queda_en_preguntar() throws Exception {
+        UUID id = UUID.randomUUID();
+        enviar(post("/api/productos"), dueno, """
+                {"id":"%s","nombre":"Pan","precioVenta":500,"costo":300,"stockMinimo":0,"unidad":"UND",
+                 "favorito":false,"ventaPorDefecto":"EMPAQUE"}""".formatted(id))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.ventaPorDefecto").value("PREGUNTAR"));
+    }
 }
