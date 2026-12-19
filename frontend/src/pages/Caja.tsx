@@ -98,6 +98,8 @@ function PantallaVenta({ turno }: { turno: Turno }) {
   function tocar(p: Producto) {
     if (p.precioLibre) return abrirModal({ titulo: `${p.nombre} (precio libre)`, subtitulo: "Para lo que no está en el catálogo", ancho: "max-w-md", contenido: <ModalPrecioLibre producto={p} /> });
     if (p.unidad === "LB") return abrirModal({ titulo: p.nombre, subtitulo: `${cop(p.precioVenta)} la libra · Hay ${cantidad(p.stock)} lb`, ancho: "max-w-md", contenido: <ModalLibra producto={p} /> });
+    if (p.permiteMenudeo && p.ventaPorDefecto === "EMPAQUE") return sumarConAviso(p, 1, "EMPAQUE");
+    if (p.permiteMenudeo && p.ventaPorDefecto === "UNIDAD") return sumarConAviso(p, 1, "UNIDAD");
     if (p.permiteMenudeo) return abrirModal({ titulo: p.nombre, subtitulo: `¿Suelto o por ${p.nombreEmpaque?.toLowerCase()}? · Hay ${cantidad(p.stock)} und`, ancho: "max-w-md", contenido: <ModalEmpaque producto={p} /> });
     sumarConAviso(p, 1, "UNIDAD");
   }
@@ -208,6 +210,11 @@ function PantallaVenta({ turno }: { turno: Turno }) {
                         : conEmpaque ? `${cantidadLinea({ cantidad: l.cantidad, precioUnitario: l.precio, modalidad: l.modalidad }, p)} · ${cop(l.precio)} c/u` : `${cop(l.precio)} c/u`}
                       {sinStock && <span className="ml-1 font-semibold text-amber-700">· sin stock suficiente</span>}
                     </p>
+                    {p?.permiteMenudeo && (
+                      <button type="button" onClick={() => sumarConAviso(p, 1, l.modalidad === "EMPAQUE" ? "UNIDAD" : "EMPAQUE")} className="mt-0.5 cursor-pointer text-xs font-semibold text-emerald-700 hover:underline">
+                        + 1 {l.modalidad === "EMPAQUE" ? "suelta" : (p.nombreEmpaque ?? "empaque").toLowerCase()}
+                      </button>
+                    )}
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     {p && !p.precioLibre && p.unidad !== "LB" ? (

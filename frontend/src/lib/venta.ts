@@ -64,3 +64,14 @@ export function cantidadLinea(l: LineaParaTexto, p: Producto | undefined) {
 
 /** «2 und x $ 600» · «1 Cubeta (x30) x $ 16.500» */
 export const detalleLinea = (l: LineaParaTexto, p: Producto | undefined) => `${cantidadLinea(l, p)} x ${cop(l.precioUnitario)}`;
+
+/**
+ * Stock de un producto con empaque, partido en empaques completos y sueltas.
+ * null si no se vende por empaque o el stock no es positivo (ahí se muestra en unidades).
+ */
+export function enEmpaques(p: Pick<Producto, "permiteMenudeo" | "unidadesPorEmpaque" | "stock">) {
+  const n = p.unidadesPorEmpaque ?? 0;
+  if (!p.permiteMenudeo || n < 2 || p.stock <= 0) return null;
+  const empaques = Math.floor(p.stock / n);
+  return { empaques, sueltas: Math.round((p.stock - empaques * n) * 1000) / 1000 };
+}

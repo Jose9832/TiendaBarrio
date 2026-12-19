@@ -4,9 +4,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.surta.backend.domain.Categoria;
+import org.surta.backend.domain.MovimientoInventario;
 import org.surta.backend.domain.Producto;
 import org.surta.backend.domain.UnidadMedida;
 import org.surta.backend.dto.request.ProductoRequest;
+import org.surta.backend.dto.response.MovimientoProductoResponse;
 import org.surta.backend.dto.response.ProductoFichaResponse;
 import org.surta.backend.dto.response.ProductoResponse;
 import org.surta.backend.exception.RecursoNoEncontradoException;
@@ -15,10 +17,15 @@ import org.surta.backend.mapper.ProductoMapper;
 import org.surta.backend.repository.CategoriaRepository;
 import org.surta.backend.repository.MovimientoInventarioRepository;
 import org.surta.backend.repository.ProductoRepository;
+import org.surta.backend.repository.ProveedorRepository;
+import org.surta.backend.repository.UsuarioRepository;
 import org.surta.backend.service.ProductoService;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -29,6 +36,8 @@ public class ProductoServiceImpl implements ProductoService {
     private final ProductoRepository productos;
     private final CategoriaRepository categorias;
     private final MovimientoInventarioRepository movimientos;
+    private final ProveedorRepository proveedores;
+    private final UsuarioRepository usuarios;
 
     @Override
     @Transactional
@@ -62,6 +71,32 @@ public class ProductoServiceImpl implements ProductoService {
         p.setActivo(false);
         p.setFavorito(false);
         p.setCodigoBarras(null);
+    }
+
+    @Override
+    public List<MovimientoProductoResponse> movimientos(UUID id) {
+        buscarEntidad(id);
+        List<MovimientoInventario> lista = movimientos.findTop300ByProductoIdOrderByFechaDesc(id);
+        Map<UUID, String> nombresProv = new HashMap<>();
+        proveedores.findAllById(lista.stream().map(MovimientoInventario::getProveedorId).filter(Objects::nonNull).distinct().toList())
+                .forEach(p -> nombresProv.put(p.getId(), p.getNombre()));
+        Map<UUID, String> nombresUsu = new HashMap<>();
+        usuarios.findAllById(lista.stream().map(MovimientoInventario::getUsuarioId).filter(Objects::nonNull).distinct().toList())
+                .forEach(u -> nombresUsu.put(u.getId(), u.getNombre()));
+        return lista.stream().map(m -> new MovimientoProductoResponse(
+                m.getId(), m.getFecha(), m.getTipo(), m.getCantidad(), m.getCostoUnitario(), m.getCostoTotalCompra(),
+                nombresProv.get(m.getProveedorId()), nombresUsu.get(m.getUsuarioId()), ventaDe(m.getReferencia()), m.getNota()
+        )).toList();
+    }
+
+    /** La referencia es «venta:<id>» al vender y «anulacion:<id>» al anular. */
+    private static UUID ventaDe(String referencia) {
+        if (referencia == null) return null;
+        int i = referencia.indexOf(':');
+        if (i < 0) return null;
+        String tipo = referencia.substring(0, i);
+        if (!tipo.equals("venta") && !tipo.equals("anulacion")) return null;
+        try { return UUID.fromString(referencia.substring(i + 1)); } catch (IllegalArgumentException e) { return null; }
     }
 
     @Override

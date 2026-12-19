@@ -1,6 +1,6 @@
 import { http } from "./client";
 import type {
-  Cliente, ClienteRequest, Credenciales, EntradaRequest, EntradaResponse, FilaImportacion, ImportacionResponse, Inicio, LoginResponse, Medio,
+  Cliente, ClienteRequest, ComprasCliente, MovimientoProducto, Credenciales, EntradaRequest, EntradaResponse, FilaImportacion, ImportacionResponse, Inicio, LoginResponse, Medio,
   MovimientoFiado, PedidoSugerido, Producto, ProductoFicha, ProductoRequest, Proveedor, ReporteDia, Respaldo,
   Salida, SinMovimiento, Turno, Usuario, Venta, VentaRequest
 } from "./types";
@@ -22,6 +22,7 @@ export const api = {
   crearProducto: (p: ProductoRequest) => http<Producto>("POST", "/productos", p),
   editarProducto: (p: ProductoRequest) => http<Producto>("PUT", `/productos/${p.id}`, p),
   eliminarProducto: (id: string) => http<void>("DELETE", `/productos/${id}`),
+  movimientosProducto: (id: string) => http<MovimientoProducto[]>("GET", `/productos/${id}/movimientos`),
   importarProductos: (id: string, filas: FilaImportacion[]) => http<ImportacionResponse>("POST", "/productos/importar", { id, filas }),
 
   // Ventas
@@ -45,6 +46,8 @@ export const api = {
   /** Sin texto, el backend devuelve solo los vecinos que deben. */
   clientes: (texto?: string) => http<Cliente[]>("GET", `/clientes${q({ q: texto?.trim() })}`),
   atrasados: () => http<Cliente[]>("GET", "/clientes/atrasados"),
+  todosLosClientes: () => http<Cliente[]>("GET", "/clientes/todos"),
+  comprasCliente: (id: string) => http<ComprasCliente>("GET", `/clientes/${id}/compras`),
   cliente: (id: string) => http<Cliente>("GET", `/clientes/${id}`),
   crearCliente: (c: ClienteRequest) => http<Cliente>("POST", "/clientes", c),
   editarCliente: (c: ClienteRequest) => http<Cliente>("PUT", `/clientes/${c.id}`, c),

@@ -80,11 +80,11 @@ function TarjetaVecino({ c }: { c: Cliente }) {
   );
 }
 
-function abrirVecino(c: Cliente | null) {
-  abrirModal({ titulo: c ? "Editar vecino" : "Nuevo vecino", subtitulo: "Con límite $0, todo fiado necesita autorización del dueño", ancho: "max-w-md", contenido: <FormVecino c={c} /> });
+export function abrirVecino(c: Cliente | null, limiteInicial = 80000, titulo = "vecino") {
+  abrirModal({ titulo: c ? `Editar ${titulo}` : `Nuevo ${titulo}`, subtitulo: "Con límite $0, todo fiado necesita autorización del dueño", ancho: "max-w-md", contenido: <FormVecino c={c} limiteInicial={limiteInicial} /> });
 }
-function FormVecino({ c }: { c: Cliente | null }) {
-  const [f, setF] = useState({ nombre: c?.nombre ?? "", apodo: c?.apodo ?? "", telefono: c?.telefono ?? "", limite: String(c?.limiteFiado ?? 80000), bloqueado: c?.bloqueado ?? false });
+function FormVecino({ c, limiteInicial }: { c: Cliente | null; limiteInicial: number }) {
+  const [f, setF] = useState({ nombre: c?.nombre ?? "", apodo: c?.apodo ?? "", telefono: c?.telefono ?? "", limite: String(c?.limiteFiado ?? limiteInicial), bloqueado: c?.bloqueado ?? false });
   const guardar = useAccion(() => {
     const req = { id: c?.id ?? uuid(), nombre: f.nombre.trim(), apodo: f.apodo.trim() || null, telefono: f.telefono.trim() || null, limiteFiado: Math.round(Number(f.limite) || 0), bloqueado: f.bloqueado };
     return c ? api.editarCliente(req) : api.crearCliente(req);

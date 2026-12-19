@@ -8,6 +8,11 @@ import org.surta.backend.domain.Cliente;
 import org.surta.backend.domain.EstadoFiado;
 import org.surta.backend.dto.request.ClienteRequest;
 import org.surta.backend.dto.response.ClienteResponse;
+import org.surta.backend.dto.response.ComprasClienteResponse;
+import org.surta.backend.domain.EstadoVenta;
+import org.surta.backend.domain.Venta;
+import org.surta.backend.mapper.VentaMapper;
+import org.surta.backend.repository.VentaRepository;
 import org.surta.backend.exception.RecursoNoEncontradoException;
 import org.surta.backend.mapper.ClienteMapper;
 import org.surta.backend.repository.ClienteRepository;
@@ -26,6 +31,7 @@ public class ClienteServiceImpl implements ClienteService {
 
     private final ClienteRepository clientes;
     private final MovimientoFiadoRepository movimientos;
+    private final VentaRepository ventas;
 
     @Value("${pos.fiado.dias-mora:30}")
     private long diasMora;
@@ -63,6 +69,24 @@ public class ClienteServiceImpl implements ClienteService {
     public List<ClienteResponse> atrasados() {
         return clientes.findAll().stream().map(this::respuesta).filter(ClienteResponse::atrasado)
                 .sorted(Comparator.comparingLong(ClienteResponse::diasSinAbonar).reversed()).toList();
+    }
+
+    @Override
+    public List<ClienteResponse> todos() {
+        return clientes.findAll().stream().map(this::respuesta)
+                .sorted(Comparator.comparing((ClienteResponse c) -> c.nombre().toLowerCase())).toList();
+    }
+
+    @Override
+    public ComprasClienteResponse compras(UUID id) {
+        buscarEntidad(id);
+        List<Venta> lista = ventas.findTop200ByClienteIdOrderByFechaDesc(id);
+        List<Venta> validas = lista.stream().filter(v -> v.getEstado() == EstadoVenta.COMPLETADA).toList();
+        return new ComprasClienteResponse(
+                validas.size(),
+                validas.stream().mapToLong(Venta::getTotal).sum(),
+                validas.isEmpty() ? null : validas.get(0).getFecha(),
+                lista.stream().map(VentaMapper::toResponse).toList());
     }
 
     private Cliente buscarEntidad(UUID id) {

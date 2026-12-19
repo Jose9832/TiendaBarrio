@@ -22,6 +22,9 @@ public interface VentaRepository extends JpaRepository<Venta, UUID> {
 
     List<Venta> findByFechaBetweenOrderByFechaDesc(Instant desde, Instant hasta);
 
+    /** Compras de un cliente, la más reciente primero. */
+    List<Venta> findTop200ByClienteIdOrderByFechaDesc(UUID clienteId);
+
     /** Total vendido (sin anuladas) en un rango, para el inicio del dueño. */
     @Query("""
             select coalesce(sum(v.total), 0) from Venta v

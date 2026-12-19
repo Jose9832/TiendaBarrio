@@ -89,6 +89,11 @@ public class Producto {
     @Column(name = "precio_empaque")
     private Long precioEmpaque;
 
+    /** En la caja: preguntar, o sumar directo suelto o por empaque. Solo aplica con permiteMenudeo. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "venta_por_defecto", nullable = false)
+    private VentaPorDefecto ventaPorDefecto = VentaPorDefecto.PREGUNTAR;
+
     @Column(nullable = false)
     private boolean activo = true;
 

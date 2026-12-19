@@ -2,6 +2,7 @@ package org.surta.backend.mapper;
 
 import org.surta.backend.domain.Categoria;
 import org.surta.backend.domain.Producto;
+import org.surta.backend.domain.VentaPorDefecto;
 import org.surta.backend.dto.request.ProductoRequest;
 import org.surta.backend.dto.response.ProductoFichaResponse;
 import org.surta.backend.dto.response.ProductoResponse;
@@ -39,6 +40,7 @@ public final class ProductoMapper {
         p.setNombreEmpaque(menudeo ? r.nombreEmpaque().trim() : null);
         p.setUnidadesPorEmpaque(menudeo ? r.unidadesPorEmpaque() : null);
         p.setPrecioEmpaque(menudeo ? r.precioEmpaque() : null);
+        p.setVentaPorDefecto(menudeo && r.ventaPorDefecto() != null ? r.ventaPorDefecto() : VentaPorDefecto.PREGUNTAR);
     }
 
     /** Solo para el dueño: incluye costo, stock mínimo y proveedor. */
@@ -58,7 +60,7 @@ public final class ProductoMapper {
                 stock,
                 !p.isPrecioLibre() && stock.compareTo(p.getStockMinimo()) <= 0,
                 p.getCodigoBarras(), p.isPermiteMenudeo(), p.getNombreEmpaque(), p.getUnidadesPorEmpaque(),
-                p.getPrecioEmpaque());
+                p.getPrecioEmpaque(), p.getVentaPorDefecto());
     }
 
     /** El stock viene de MovimientoInventarioRepository.stockActual. */
@@ -75,6 +77,6 @@ public final class ProductoMapper {
                 stock,
                 !p.isPrecioLibre() && stock.compareTo(p.getStockMinimo()) <= 0, // «Varios» no lleva inventario
                 p.getCodigoBarras(), p.isPermiteMenudeo(), p.getNombreEmpaque(), p.getUnidadesPorEmpaque(),
-                p.getPrecioEmpaque());
+                p.getPrecioEmpaque(), p.getVentaPorDefecto());
     }
 }

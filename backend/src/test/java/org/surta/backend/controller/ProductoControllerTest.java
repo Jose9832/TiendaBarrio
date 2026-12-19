@@ -150,4 +150,30 @@ class ProductoControllerTest extends ApiTest {
     void eliminar_producto_inexistente_responde_404() throws Exception {
         enviar(delete("/api/productos/" + UUID.randomUUID()), dueno).andExpect(status().isNotFound());
     }
+
+    @Test
+    void se_vende_por_empaque_por_defecto_y_la_ficha_trae_los_movimientos() throws Exception {
+        UUID id = UUID.randomUUID();
+        enviar(post("/api/productos"), dueno, """
+                {"id":"%s","nombre":"Cigarrillos Rumba","precioVenta":250,"costo":130,"stockMinimo":2,"unidad":"UND",
+                 "favorito":false,"permiteMenudeo":true,"nombreEmpaque":"Cajetilla","unidadesPorEmpaque":20,
+                 "precioEmpaque":5000,"ventaPorDefecto":"EMPAQUE"}""".formatted(id))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.ventaPorDefecto").value("EMPAQUE"));
+
+        enviar(get("/api/productos/" + id + "/movimientos"), cajero).andExpect(status().isForbidden());
+        enviar(get("/api/productos/" + id + "/movimientos"), dueno)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void sin_empaque_siempre_queda_en_preguntar() throws Exception {
+        UUID id = UUID.randomUUID();
+        enviar(post("/api/productos"), dueno, """
+                {"id":"%s","nombre":"Pan","precioVenta":500,"costo":300,"stockMinimo":0,"unidad":"UND",
+                 "favorito":false,"ventaPorDefecto":"EMPAQUE"}""".formatted(id))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.ventaPorDefecto").value("PREGUNTAR"));
+    }
 }
