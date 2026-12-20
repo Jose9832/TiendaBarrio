@@ -2,8 +2,9 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/api";
 import type { Producto, ProductoFicha, Proveedor } from "../api/types";
-import { cantidad, cop, fechaHora, margen, normalizar, UNIDAD, uuid } from "../lib/format";
-import { useAccion, useCatalogo, useFichas, useProveedores } from "../lib/queries";
+import { cantidad, cop, fechaHora, GANANCIA_SUGERIDA_PCT, gananciaSobreCosto, normalizar, precioSugerido, UNIDAD, uuid } from "../lib/format";
+import { useLectorCodigo } from "../lib/lector";
+import { useAccion, useBodega, useCatalogo, useFichas, useProveedores } from "../lib/queries";
 import { useEsDueno } from "../store/sesion";
 import { abrirModal, avisar, cerrarModal } from "../store/ui";
 import { Cargando, Segmentos, Vacio } from "../ui/Comunes";
@@ -65,6 +66,14 @@ function Productos() {
   const fichas = useFichas().data;
   const proveedores = useProveedores().data ?? [];
   const sinMov = useQuery({ queryKey: ["sinMovimiento"], queryFn: () => api.sinMovimiento(DIAS_SIN_MOV), enabled: dueno }).data ?? [];
+  // Pistola lectora: el dueño abre el producto del código (o crea uno nuevo con ese código); el cajero lo busca.
+  useLectorCodigo((codigo) => {
+    setBuscar("");
+    const hallado = (fichas ?? []).find((p) => p.codigoBarras === codigo);
+    if (!dueno) { setBuscar(codigo); return; }
+    if (hallado) abrirProducto(hallado);
+    else abrirProducto(null, codigo);
+  });
   const t = normalizar(buscar);
   const filas: (Producto & Partial<ProductoFicha>)[] = (dueno && fichas ? fichas : productos)
     .filter((p) => !t || normalizar(p.nombre).includes(t) || normalizar(p.alias).includes(t) || p.codigoBarras === buscar.trim())
@@ -75,7 +84,7 @@ function Productos() {
   return (
     <div className="space-y-3">
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
-        <input type="search" aria-label="Buscar producto" className="campo h-12 flex-1 rounded-2xl text-base" placeholder="Buscar por nombre o alias…" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
+        <input type="search" aria-label="Buscar producto" className="campo h-12 flex-1 rounded-2xl text-base" placeholder="Buscar por nombre o alias, o escanee un código…" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
         <Segmentos opciones={opciones} valor={filtro} cambiar={setFiltro} />
       </div>
 
@@ -99,7 +108,7 @@ function Productos() {
             <table className="w-full text-left">
               <thead className="border-b border-stone-200 bg-stone-50 text-xs font-semibold tracking-wide text-stone-500 uppercase">
                 <tr><th className="px-4 py-3">Producto</th>{dueno && <th className="px-4 py-3">Proveedor</th>}<th className="px-4 py-3 text-right">Precio</th>
-                  {dueno && <><th className="px-4 py-3 text-right">Costo</th><th className="px-4 py-3 text-right">Margen</th></>}
+                  {dueno && <><th className="px-4 py-3 text-right">Costo</th><th className="px-4 py-3 text-right" title={`Costo + ${GANANCIA_SUGERIDA_PCT} %`}>Sugerido</th><th className="px-4 py-3 text-right" title="Ganancia sobre el costo">Ganancia</th></>}
                   <th className="px-4 py-3 text-right">Hay</th>{dueno && <th className="px-4 py-3" />}</tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
@@ -110,7 +119,9 @@ function Productos() {
                     <td className="px-4 py-2 text-right font-semibold tabular-nums"><Precio p={p} /></td>
                     {dueno && <>
                       <td className="px-4 py-2 text-right text-stone-600 tabular-nums">{p.precioLibre ? "—" : cop(p.costo)}</td>
-                      <td className={`px-4 py-2 text-right text-sm tabular-nums ${margen(p.precioVenta, p.costo ?? 0) < 0 ? "font-bold text-red-600" : "text-stone-600"}`}>{p.precioLibre ? "—" : `${margen(p.precioVenta, p.costo ?? 0)} %`}</td>
+                      <td className={`px-4 py-2 text-right text-sm tabular-nums ${!p.precioLibre && (p.costo ?? 0) > 0 && p.precioVenta < precioSugerido(p.costo ?? 0) ? "font-semibold text-amber-700" : "text-stone-600"}`}
+                        title={!p.precioLibre && (p.costo ?? 0) > 0 && p.precioVenta < precioSugerido(p.costo ?? 0) ? "El precio actual está por debajo del sugerido" : undefined}>{p.precioLibre || !p.costo ? "—" : cop(precioSugerido(p.costo))}</td>
+                      <td className={`px-4 py-2 text-right text-sm tabular-nums ${(gananciaSobreCosto(p.precioVenta, p.costo ?? 0) ?? 0) < 0 ? "font-bold text-red-600" : "text-stone-600"}`}>{p.precioLibre || !p.costo ? "—" : `${gananciaSobreCosto(p.precioVenta, p.costo)} %`}</td>
                     </>}
                     <td className="px-4 py-2 text-right"><Stock p={p} /></td>
                     {dueno && <td className="px-2 py-1 text-right"><BotonEditar p={p as ProductoFicha} /></td>}
@@ -122,7 +133,7 @@ function Productos() {
           <ul className="space-y-2 md:hidden">
             {filas.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4">
-                <div className="min-w-0"><p className="font-semibold">{p.nombre}</p><p className="text-sm text-stone-500"><Precio p={p} />{dueno && !p.precioLibre ? ` · costo ${cop(p.costo)}` : ""}</p></div>
+                <div className="min-w-0"><p className="font-semibold">{p.nombre}</p><p className="text-sm text-stone-500"><Precio p={p} />{dueno && !p.precioLibre ? ` · costo ${cop(p.costo)}${p.costo ? ` · sugerido ${cop(precioSugerido(p.costo))}` : ""}` : ""}</p></div>
                 <div className="flex items-center gap-1"><Stock p={p} />{dueno && <BotonEditar p={p as ProductoFicha} />}</div>
               </li>
             ))}
@@ -142,23 +153,55 @@ const BotonEditar = ({ p }: { p: ProductoFicha }) => (
 );
 
 // ---------------- Producto ----------------
-function abrirProducto(p: ProductoFicha | null) {
+export function abrirProducto(p: ProductoFicha | null, codigoInicial = "") {
   abrirModal({
     titulo: p ? "Editar producto" : "Nuevo producto",
     subtitulo: p ? "Cambiar el precio no afecta ventas pasadas: el precio y el costo se copian en cada venta" : "El stock entra con una entrada de mercancía",
-    contenido: <FormProducto p={p} />
+    contenido: <FormProducto p={p} codigoInicial={codigoInicial} />
   });
 }
 
-function FormProducto({ p }: { p: ProductoFicha | null }) {
+/** Borrado lógico: el producto desaparece de caja, inventario y bodega; las ventas pasadas se conservan. */
+export function confirmarEliminar(p: { id: string; nombre: string }) {
+  abrirModal({ titulo: "Eliminar producto", ancho: "max-w-md", contenido: <ConfirmarEliminar p={p} /> });
+}
+
+function ConfirmarEliminar({ p }: { p: { id: string; nombre: string } }) {
+  const enTienda = useCatalogo().mapa.get(p.id)?.stock ?? 0;
+  const enBodega = useBodega().data?.find((b) => b.productoId === p.id)?.stockBodega ?? 0;
+  const eliminar = useAccion(() => api.eliminarProducto(p.id), { ok: () => { cerrarModal(); avisar(`«${p.nombre}» eliminado`); } });
+  return (
+    <div className="space-y-4">
+      <p>¿Eliminar <strong>{p.nombre}</strong>? Dejará de aparecer en la caja, el inventario y la bodega. Las ventas anteriores no cambian.</p>
+      {(enTienda > 0 || enBodega > 0) && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          Todavía tiene existencias: {cantidad(enTienda)} en tienda y {cantidad(enBodega)} en bodega. Esas existencias dejarán de contarse.
+        </p>
+      )}
+      <div className="flex gap-3"><button type="button" onClick={cerrarModal} className="boton-secundario flex-1">Cancelar</button>
+        <button type="button" disabled={eliminar.isPending} onClick={() => eliminar.mutate(undefined)} className="boton-peligro flex-1">Eliminar</button></div>
+    </div>
+  );
+}
+
+function FormProducto({ p, codigoInicial }: { p: ProductoFicha | null; codigoInicial: string }) {
   const proveedores = useProveedores().data ?? [];
   const [f, setF] = useState({
     nombre: p?.nombre ?? "", alias: p?.alias ?? "", precioLibre: p?.precioLibre ?? false, unidad: p?.unidad ?? "UND",
     proveedorId: p?.proveedorId ?? "", precioVenta: String(p?.precioVenta ?? ""), costo: String(p?.costo ?? 0),
-    stockMinimo: String(p?.stockMinimo ?? 5), favorito: p?.favorito ?? false, codigoBarras: p?.codigoBarras ?? "",
+    stockMinimo: String(p?.stockMinimo ?? 5), favorito: p?.favorito ?? false, codigoBarras: p?.codigoBarras ?? codigoInicial,
     permiteMenudeo: p?.permiteMenudeo ?? false, nombreEmpaque: p?.nombreEmpaque ?? "Cartón",
     unidadesPorEmpaque: String(p?.unidadesPorEmpaque ?? 12), precioEmpaque: String(p?.precioEmpaque ?? "")
   });
+  // El precio se rellena solo con costo + 30 % mientras el tendero no lo escriba a mano. Un producto que ya existe conserva su precio.
+  const [precioManual, setPrecioManual] = useState(!!p);
+  const costoNum = Math.max(0, Math.round(Number(f.costo) || 0));
+  const sugeridoCosto = costoNum > 0 ? precioSugerido(costoNum) : null;
+  const ganancia = costoNum > 0 && Number(f.precioVenta) > 0 ? gananciaSobreCosto(Number(f.precioVenta), costoNum) : null;
+  const cambiarCosto = (costo: string) => {
+    const c = Math.max(0, Math.round(Number(costo) || 0));
+    setF({ ...f, costo, precioVenta: precioManual ? f.precioVenta : c > 0 ? String(precioSugerido(c)) : "" });
+  };
   const menudeo = f.permiteMenudeo && !f.precioLibre && f.unidad === "UND";
   const unidadesEmp = Math.max(0, Math.floor(Number(f.unidadesPorEmpaque) || 0));
   const sugerido = unidadesEmp >= 2 && Number(f.precioEmpaque) > 0 ? Math.ceil(Number(f.precioEmpaque) / unidadesEmp / 50) * 50 : null;
@@ -203,10 +246,19 @@ function FormProducto({ p }: { p: ProductoFicha | null }) {
               </select></div>
           </div>
           <div className="grid grid-cols-3 gap-3">
-            <div><label className="etiqueta" htmlFor="pf-pv">{menudeo ? "Precio por unidad suelta *" : "Precio *"}</label><input id="pf-pv" type="number" min={0} step={1} required className="campo tabular-nums" value={f.precioVenta} onChange={(e) => setF({ ...f, precioVenta: e.target.value })} /></div>
-            <div><label className="etiqueta" htmlFor="pf-c">Costo</label><input id="pf-c" type="number" min={0} step={1} className="campo tabular-nums" value={f.costo} onChange={(e) => setF({ ...f, costo: e.target.value })} /></div>
+            <div><label className="etiqueta" htmlFor="pf-c">Costo (lo que paga al proveedor)</label><input id="pf-c" type="number" min={0} step={1} className="campo tabular-nums" value={f.costo} onChange={(e) => cambiarCosto(e.target.value)} /></div>
+            <div><label className="etiqueta" htmlFor="pf-pv">{menudeo ? "Precio por unidad suelta *" : "Precio de venta *"}</label><input id="pf-pv" type="number" min={0} step={1} required className="campo tabular-nums" value={f.precioVenta} onChange={(e) => { setPrecioManual(true); setF({ ...f, precioVenta: e.target.value }); }} /></div>
             <div><label className="etiqueta" htmlFor="pf-m">Avisar con</label><input id="pf-m" type="number" min={0} step="any" className="campo tabular-nums" value={f.stockMinimo} onChange={(e) => setF({ ...f, stockMinimo: e.target.value })} /></div>
           </div>
+          {sugeridoCosto !== null && (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl bg-stone-100 p-3 text-sm">
+              <p>Costo <strong className="tabular-nums">{cop(costoNum)}</strong> + {GANANCIA_SUGERIDA_PCT} % = precio sugerido <strong className="tabular-nums">{cop(sugeridoCosto)}</strong></p>
+              {Number(f.precioVenta) === sugeridoCosto
+                ? <span className="text-xs font-semibold text-emerald-700">Usando el sugerido</span>
+                : <button type="button" onClick={() => { setPrecioManual(false); setF({ ...f, precioVenta: String(sugeridoCosto) }); }} className="cursor-pointer text-xs font-semibold text-zinc-900 underline">Usar sugerido</button>}
+              {ganancia !== null && <p className={`w-full text-xs ${ganancia < 0 ? "font-semibold text-red-600" : "text-stone-500"}`}>Con el precio de venta actual gana {cop(Number(f.precioVenta) - costoNum)} por unidad ({ganancia} % sobre el costo).</p>}
+            </div>
+          )}
           {f.unidad === "UND" && (
             <div className="space-y-3 rounded-xl border border-stone-200 p-3">
               <label className="flex cursor-pointer items-start gap-2.5">
@@ -238,7 +290,9 @@ function FormProducto({ p }: { p: ProductoFicha | null }) {
       <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-stone-200 p-3">
         <input type="checkbox" className="size-5 accent-zinc-900" checked={f.favorito} onChange={(e) => setF({ ...f, favorito: e.target.checked })} /><span className="text-sm font-medium">Favorito (aparece arriba en la caja)</span>
       </label>
-      <div className="flex gap-3 pt-2"><button type="button" onClick={cerrarModal} className="boton-secundario flex-1">Cancelar</button><button type="submit" disabled={guardar.isPending} className="boton-primario flex-1">Guardar</button></div>
+      <div className="flex gap-3 pt-2">
+        {p && <button type="button" onClick={() => confirmarEliminar(p)} className="cursor-pointer rounded-xl px-3 text-sm font-semibold text-red-700 hover:bg-red-50">Eliminar</button>}
+        <button type="button" onClick={cerrarModal} className="boton-secundario flex-1">Cancelar</button><button type="submit" disabled={guardar.isPending} className="boton-primario flex-1">Guardar</button></div>
     </form>
   );
 }

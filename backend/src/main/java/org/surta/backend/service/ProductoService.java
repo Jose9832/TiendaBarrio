@@ -22,6 +22,12 @@ public interface ProductoService {
     /** Todos los productos activos, ordenados por nombre (catálogo de la caja). */
     List<ProductoResponse> catalogo();
 
+    /**
+     * Borrado lógico: el producto sale del catálogo, la caja y la bodega, pero sus ventas y movimientos
+     * quedan intactos. Libera el código de barras para poder reutilizarlo. Idempotente.
+     */
+    void eliminar(UUID id);
+
     /** Todos los productos activos con costo, mínimo y proveedor (solo dueño). */
     List<ProductoFichaResponse> fichas();
 }

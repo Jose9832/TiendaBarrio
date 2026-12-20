@@ -14,6 +14,7 @@ import Inicio from "./pages/Inicio";
 import Caja from "./pages/Caja";
 import Ventas from "./pages/Ventas";
 import Inventario from "./pages/Inventario";
+import Bodega from "./pages/Bodega";
 import Fiado from "./pages/Fiado";
 import Turno from "./pages/Turno";
 
@@ -22,6 +23,7 @@ const PESTANAS: { id: Pestana; texto: string; soloDueno?: boolean }[] = [
   { id: "caja", texto: "Caja" },
   { id: "ventas", texto: "Ventas" },
   { id: "inventario", texto: "Inventario" },
+  { id: "bodega", texto: "Bodega" },
   { id: "fiado", texto: "Fiado" },
   { id: "turno", texto: "Turno" }
 ];
@@ -88,6 +90,7 @@ function Tienda() {
         {pestana === "caja" && <Caja />}
         {pestana === "ventas" && <Ventas />}
         {pestana === "inventario" && <Inventario />}
+        {pestana === "bodega" && <Bodega />}
         {pestana === "fiado" && <Fiado />}
         {pestana === "turno" && <Turno />}
       </main>

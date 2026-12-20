@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/api";
 import type { Modalidad, Producto, Turno } from "../api/types";
 import { cantidad, cop, fechaHora, fechaLocal, hoy, normalizar, redondear3, UNIDAD } from "../lib/format";
+import { useLectorCodigo } from "../lib/lector";
 import { useAccion, useCaja, useCatalogo } from "../lib/queries";
 import { cantidadLinea, cotizar, REDONDEO, unidadesLinea } from "../lib/venta";
 import { useTicket } from "../store/ticket";
@@ -85,6 +86,13 @@ function PantallaVenta({ turno }: { turno: Turno }) {
     const c = codigo.trim();
     return c ? productos.find((p) => p.codigoBarras === c) : undefined;
   }
+
+  // Pistola lectora: suma el producto aunque el buscador no tenga el foco.
+  useLectorCodigo((codigo) => {
+    setBuscar("");
+    const p = porCodigo(codigo);
+    if (p) tocar(p); else avisar(`El código ${codigo} no está registrado`, "aviso");
+  });
 
   if (isLoading) return <Cargando texto="Cargando productos…" />;
 

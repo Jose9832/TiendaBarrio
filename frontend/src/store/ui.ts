@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { ReactNode } from "react";
 
-export type Pestana = "inicio" | "caja" | "ventas" | "inventario" | "fiado" | "turno";
+export type Pestana = "inicio" | "caja" | "ventas" | "inventario" | "bodega" | "fiado" | "turno";
 type TipoAviso = "ok" | "error" | "aviso";
 
 interface Modal { titulo: string; subtitulo?: string; ancho?: string; contenido: ReactNode }

@@ -92,3 +92,12 @@ export interface ImportacionResponse {
   creados: number; actualizados: number; sinCambios: number;
   errores: { fila: number | null; nombre: string | null; mensaje: string }[];
 }
+
+/** Bodega: inventario aparte del de la tienda. Sin costos (también lo ve el cajero). */
+export interface BodegaItem {
+  productoId: string; nombre: string; alias: string | null; codigoBarras: string | null; unidad: Unidad;
+  stockBodega: number; stockTienda: number;
+}
+/** Entrada a bodega o traslado a tienda. */
+export interface MovimientoBodegaRequest { id: string; items: { productoId: string; cantidad: number }[]; nota: string | null }
+export interface AjusteBodegaRequest { id: string; productoId: string; stockReal: number; nota: string | null }
