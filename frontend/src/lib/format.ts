@@ -50,7 +50,12 @@ export function diaHumano(f: string) {
   return txt.charAt(0).toUpperCase() + txt.slice(1);
 }
 export const bytes = (b: number) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`);
-export const margen = (precio: number, costo: number) => (precio ? Math.round(((precio - costo) / precio) * 100) : 0);
+/** Ganancia que el tendero busca sobre el costo al proveedor: 30 %. */
+export const GANANCIA_SUGERIDA_PCT = 30;
+/** Costo + 30 %, exacto (en pesos enteros; sin redondear a centenas). */
+export const precioSugerido = (costo: number) => Math.round((costo * (100 + GANANCIA_SUGERIDA_PCT)) / 100);
+/** Ganancia sobre el costo, en %. null si no hay costo con el que comparar. */
+export const gananciaSobreCosto = (precio: number, costo: number) => (costo > 0 ? Math.round(((precio - costo) / costo) * 100) : null);
 
 /** Celular de Colombia (10 dígitos que empiezan por 3) → 57XXXXXXXXXX para wa.me */
 export function celularWhatsApp(raw: string | null | undefined) {

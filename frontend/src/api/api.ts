@@ -1,7 +1,7 @@
 import { http } from "./client";
 import type {
-  Cliente, ClienteRequest, Credenciales, EntradaRequest, EntradaResponse, FilaImportacion, ImportacionResponse, Inicio, LoginResponse, Medio,
-  MovimientoFiado, PedidoSugerido, Producto, ProductoFicha, ProductoRequest, Proveedor, ReporteDia, Respaldo,
+  AjusteBodegaRequest, BodegaItem, Cliente, ClienteRequest, Credenciales, EntradaRequest, EntradaResponse, FilaImportacion, ImportacionResponse, Inicio, LoginResponse, Medio,
+  MovimientoBodegaRequest, MovimientoFiado, PedidoSugerido, Producto, ProductoFicha, ProductoRequest, Proveedor, ReporteDia, Respaldo,
   Salida, SinMovimiento, Turno, Usuario, Venta, VentaRequest
 } from "./types";
 
@@ -21,6 +21,7 @@ export const api = {
   fichas: () => http<ProductoFicha[]>("GET", "/productos/fichas"),
   crearProducto: (p: ProductoRequest) => http<Producto>("POST", "/productos", p),
   editarProducto: (p: ProductoRequest) => http<Producto>("PUT", `/productos/${p.id}`, p),
+  eliminarProducto: (id: string) => http<void>("DELETE", `/productos/${id}`),
   importarProductos: (id: string, filas: FilaImportacion[]) => http<ImportacionResponse>("POST", "/productos/importar", { id, filas }),
 
   // Ventas
@@ -56,6 +57,12 @@ export const api = {
   alertas: () => http<Producto[]>("GET", "/inventario/alertas"),
   sinMovimiento: (dias = 30) => http<SinMovimiento[]>("GET", `/inventario/sin-movimiento${q({ dias })}`),
   pedidoSugerido: () => http<PedidoSugerido[]>("GET", "/inventario/pedido-sugerido"),
+
+  // Bodega
+  bodega: () => http<BodegaItem[]>("GET", "/bodega"),
+  entradaBodega: (m: MovimientoBodegaRequest) => http<BodegaItem[]>("POST", "/bodega/entradas", m),
+  trasladoBodega: (m: MovimientoBodegaRequest) => http<BodegaItem[]>("POST", "/bodega/traslados", m),
+  ajusteBodega: (a: AjusteBodegaRequest) => http<BodegaItem>("POST", "/bodega/ajustes", a),
 
   // Proveedores
   proveedores: () => http<Proveedor[]>("GET", "/proveedores"),

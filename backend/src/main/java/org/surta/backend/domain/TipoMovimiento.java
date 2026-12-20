@@ -6,5 +6,7 @@ public enum TipoMovimiento {
     AJUSTE,
     MERMA,
     /** Existencias con las que llega un producto importado de otro sistema. */
-    INICIAL
+    INICIAL,
+    /** Mercancía que pasa de la bodega a la tienda. */
+    TRASLADO
 }

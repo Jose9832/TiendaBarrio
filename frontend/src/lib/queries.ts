@@ -41,3 +41,4 @@ export function useAccion<A, R>(fn: (a: A) => Promise<R>, op: { ok?: (r: R, a: A
     }
   });
 }
+export const useBodega = () => useQuery({ queryKey: ["bodega"], queryFn: api.bodega });

@@ -66,6 +66,14 @@ public class ProductoController {
         return productoService.actualizar(id, request);
     }
 
+    /** Borrado lógico: el historial de ventas y movimientos se conserva. */
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('DUENO')")
+    public void eliminar(@PathVariable UUID id) {
+        productoService.eliminar(id);
+    }
+
     /** Catálogo de otro sistema (Excel/CSV de Tiendatek leído en el navegador): crea o actualiza precios. */
     @PostMapping("/importar")
     @PreAuthorize("hasRole('DUENO')")
