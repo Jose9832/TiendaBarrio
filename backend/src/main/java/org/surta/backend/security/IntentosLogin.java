@@ -2,6 +2,7 @@ package org.surta.backend.security;
 
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -39,6 +40,7 @@ public class IntentosLogin {
     private final int maxPorUsuario;
     private final Duration bloqueo;
 
+    @Autowired // hay dos constructores: Spring usa este
     public IntentosLogin(@Value("${pos.login.max-fallos:5}") int maxPorUsuarioIp,
                          @Value("${pos.login.max-fallos-ip:30}") int maxPorIp,
                          @Value("${pos.login.max-fallos-usuario:50}") int maxPorUsuario,
