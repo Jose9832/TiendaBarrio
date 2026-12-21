@@ -180,13 +180,26 @@ logging.file.name=$carpetaW/logs/tienda.log
     # La cajera (usuario normal) puede usar el programa pero no cambiarlo ni leer la base, la configuración o los respaldos.
     Paso 'Permisos'
     $admins = '*S-1-5-32-544'; $sistema = '*S-1-5-18'; $usuarios = '*S-1-5-32-545'; $servicioLocal = '*S-1-5-19'; $servicioRed = '*S-1-5-20'
-    & icacls $Carpeta /inheritance:r /grant:r "${admins}:(OI)(CI)F" "${sistema}:(OI)(CI)F" "${usuarios}:(OI)(CI)RX" "${servicioLocal}:(OI)(CI)RX" /Q | Out-Null
-    & icacls $configDir /inheritance:r /grant:r "${admins}:(OI)(CI)F" "${sistema}:(OI)(CI)F" "${servicioLocal}:(OI)(CI)R" /T /Q | Out-Null
-    & icacls (Join-Path $Carpeta 'datos') /inheritance:r /grant:r "${admins}:(OI)(CI)F" "${sistema}:(OI)(CI)F" "${servicioRed}:(OI)(CI)F" /T /Q | Out-Null
-    foreach ($d in @('logs', 'respaldos')) {
-        $ruta = Join-Path $Carpeta $d
+    # Los permisos se ponen SOLO en cada carpeta y lo de adentro los hereda (/reset). Ponerlos archivo por
+    # archivo (/T junto con /inheritance:r) dejó archivos sin permisos para nadie y la base no arrancaba.
+    function Permisos-Carpeta([string]$ruta, [string[]]$quienes) {
+        $ErrorActionPreference = 'Continue' # los avisos de icacls en stderr no deben cortar la instalación
         New-Item -ItemType Directory -Force -Path $ruta | Out-Null
-        & icacls $ruta /inheritance:r /grant:r "${admins}:(OI)(CI)F" "${sistema}:(OI)(CI)F" "${servicioLocal}:(OI)(CI)M" /T /Q | Out-Null
+        $salida = & icacls $ruta /inheritance:r /grant:r @quienes 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { Write-Host "Aviso: no se pudieron fijar los permisos de ${ruta}: $salida" -ForegroundColor Yellow; return }
+        if (Get-ChildItem $ruta -Force -ErrorAction SilentlyContinue | Select-Object -First 1) {
+            & icacls (Join-Path $ruta '*') /reset /T /C /Q 2>&1 | Out-Null
+        }
+    }
+    Permisos-Carpeta $Carpeta @("${admins}:(OI)(CI)F", "${sistema}:(OI)(CI)F", "${usuarios}:(OI)(CI)RX", "${servicioLocal}:(OI)(CI)RX")
+    Permisos-Carpeta $configDir @("${admins}:(OI)(CI)F", "${sistema}:(OI)(CI)F", "${servicioLocal}:(OI)(CI)R")
+    Permisos-Carpeta (Join-Path $Carpeta 'datos') @("${admins}:(OI)(CI)F", "${sistema}:(OI)(CI)F", "${servicioRed}:(OI)(CI)F")
+    Permisos-Carpeta (Join-Path $Carpeta 'logs') @("${admins}:(OI)(CI)F", "${sistema}:(OI)(CI)F", "${servicioLocal}:(OI)(CI)M")
+    Permisos-Carpeta (Join-Path $Carpeta 'respaldos') @("${admins}:(OI)(CI)F", "${sistema}:(OI)(CI)F", "${servicioLocal}:(OI)(CI)M")
+    Permisos-Carpeta (Join-Path $Carpeta 'navegador') @("${admins}:(OI)(CI)F", "${sistema}:(OI)(CI)F", "${usuarios}:(OI)(CI)M")
+    # Comprobación: si la base o el programa no pueden leer sus archivos, mejor saberlo aquí.
+    foreach ($f in @('datos\pg\postgresql.conf', 'config\application.properties')) {
+        try { [IO.File]::OpenRead((Join-Path $Carpeta $f)).Close() } catch { throw "Quedó sin permiso de lectura: $f" }
     }
 
     # ------------------------------------------------------------ Arranque automático del programa
@@ -194,11 +207,16 @@ logging.file.name=$carpetaW/logs/tienda.log
     $accion = New-ScheduledTaskAction -Execute $java -Argument "-Xmx512m -jar `"$Carpeta\app.jar`"" -WorkingDirectory $Carpeta
     $disparador = New-ScheduledTaskTrigger -AtStartup
     $disparador.Delay = 'PT20S'   # da tiempo a que arranque la base
-    $cuenta = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\LOCALSERVICE' -LogonType ServiceAccount -RunLevel Limited
     $ajustes = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 `
         -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
-    Register-ScheduledTask -TaskName $tarea -Action $accion -Trigger $disparador -Principal $cuenta -Settings $ajustes -Force | Out-Null
-    Start-ScheduledTask -TaskName $tarea
+    # Con la cuenta limitada LocalService; si así no arranca, más abajo se vuelve a SYSTEM.
+    function Registrar-Tarea([string]$usuario, [string]$nivel) {
+        Stop-ScheduledTask -TaskName $tarea -ErrorAction SilentlyContinue
+        $cuenta = New-ScheduledTaskPrincipal -UserId $usuario -LogonType ServiceAccount -RunLevel $nivel
+        Register-ScheduledTask -TaskName $tarea -Action $accion -Trigger $disparador -Principal $cuenta -Settings $ajustes -Force | Out-Null
+        Start-ScheduledTask -TaskName $tarea
+    }
+    Registrar-Tarea 'NT AUTHORITY\LOCALSERVICE' 'Limited'
 
     # ------------------------------------------------------------ Firewall: celulares en el WiFi de la tienda
     Paso 'Permiso en el firewall'
@@ -227,10 +245,21 @@ logging.file.name=$carpetaW/logs/tienda.log
 
     # ------------------------------------------------------------ Comprobación
     Paso 'Esperando a que el programa arranque (puede tardar un minuto)'
-    $listo = $false
-    for ($i = 0; $i -lt 60; $i++) {
-        try { Invoke-WebRequest -Uri "http://127.0.0.1:$puertoApp/api/salud" -UseBasicParsing -TimeoutSec 3 | Out-Null; $listo = $true; break }
-        catch { Start-Sleep -Seconds 2 }
+    function Responde([int]$intentos) {
+        for ($i = 0; $i -lt $intentos; $i++) {
+            try { Invoke-WebRequest -Uri "http://127.0.0.1:$puertoApp/api/salud" -UseBasicParsing -TimeoutSec 3 | Out-Null; return $true }
+            catch { Start-Sleep -Seconds 2 }
+        }
+        return $false
+    }
+    $listo = Responde 60
+    if (-not $listo) {
+        # Seguro: con la cuenta limitada no arrancó; la tienda no se puede quedar sin funcionar.
+        Write-Host 'Con la cuenta limitada no arrancó: se usa la cuenta del sistema (SYSTEM).' -ForegroundColor Yellow
+        Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.ExecutablePath -like "$Carpeta\*" } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        Registrar-Tarea 'SYSTEM' 'Highest'
+        $listo = Responde 60
     }
     Write-Host ''
     if ($listo) {
