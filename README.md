@@ -208,6 +208,24 @@ Estilo minimalista: tarjetas planas, fuente Figtree, números tabulares, zonas t
 2. Búsqueda de productos tolerante a errores de escritura.
 3. V2: estado de cuenta y pedidos por WhatsApp, mermas, venta en espera e impresora térmica.
 
+## Seguridad
+
+- **Claves:** BCrypt. Tras 5 claves equivocadas seguidas, ese usuario queda bloqueado 15 minutos desde ese equipo
+  (30 fallos bloquean la IP; 50 desde cualquier lado bloquean el usuario). Cada bloqueo nuevo dura el doble, hasta 24 h.
+  Responde 429 con `Retry-After`. Aplica al login y a la clave del dueño que autoriza un fiado.
+  Se ajusta con `pos.login.max-fallos`, `pos.login.max-fallos-ip`, `pos.login.max-fallos-usuario` y `pos.login.bloqueo-minutos`.
+- **Permisos:** denegar por defecto. Toda ruta de `/api` es del dueño salvo la lista explícita del cajero en `SecurityConfig`;
+  los `@PreAuthorize` de los controladores aplican encima.
+- **Registros (logs):** las líneas `seguridad` (logins, claves equivocadas, bloqueos, accesos negados 401/403/429, errores 5xx)
+  y `auditoria` (cambios de precio y costo, eliminación de productos, cajeros creados, cambios de clave, anulaciones)
+  llevan usuario, IP y resultado, nunca claves ni tokens. En el PC quedan en `logs/tienda.log` 90 días.
+  Los cambios de precio también quedan en la tabla `historial_precio`.
+- **Cabeceras:** CSP, `X-Frame-Options`, `Referrer-Policy` (Spring y `frontend/vercel.json`).
+- **Render:** `SERVER_FORWARD_HEADERS_STRATEGY=native` para ver la IP real del cliente detrás del proxy.
+- **PC de la tienda:** el programa corre con la cuenta limitada LocalService y por defecto solo escucha en el mismo PC;
+  el acceso por WiFi es una opción del instalador. Los respaldos pueden copiarse a una segunda carpeta (USB/OneDrive)
+  con `pos.respaldo.copia-directorio`, y `probar-respaldo.ps1` comprueba que el último se puede restaurar.
+
 ## Instalar en el PC de la tienda (sin internet)
 
 `instalador/empaquetar.ps1` arma `TiendaRenacer-Instalador.exe`: un instalador para Windows con Java y PostgreSQL

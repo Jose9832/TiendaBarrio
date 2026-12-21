@@ -1,5 +1,7 @@
 package org.surta.backend.service.impl;
 
+import lombok.extern.slf4j.Slf4j;
+import org.surta.backend.security.UsuarioActual;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -18,6 +20,7 @@ import org.surta.backend.service.UsuarioService;
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -43,7 +46,10 @@ public class UsuarioServiceImpl implements UsuarioService {
         u.setUsername(username);
         u.setPasswordHash(passwordEncoder.encode(request.password()));
         u.setRol(Rol.CAJERO);
-        return UsuarioMapper.toResponse(usuarios.save(u));
+        Usuario guardado = usuarios.save(u);
+        log.info("auditoria accion=crear_cajero cajero={} username={} usuario={}", guardado.getId(), username,
+                UsuarioActual.describir());
+        return UsuarioMapper.toResponse(guardado);
     }
 
     // shortcut: los tokens emitidos antes del cambio siguen vivos hasta vencer (máx. pos.jwt.horas).
@@ -53,5 +59,7 @@ public class UsuarioServiceImpl implements UsuarioService {
         Usuario u = usuarios.findById(usuarioId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Usuario", usuarioId));
         u.setPasswordHash(passwordEncoder.encode(request.nueva()));
+        log.info("auditoria accion=cambio_clave de={} username={} usuario={}", u.getId(), u.getUsername(),
+                UsuarioActual.describir());
     }
 }

@@ -1,5 +1,7 @@
 package org.surta.backend.service.impl;
 
+import org.surta.backend.repository.HistorialPrecioRepository;
+import org.surta.backend.domain.HistorialPrecio;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +38,7 @@ public class ImportacionServiceImpl implements ImportacionService {
     private final ProductoRepository productos;
     private final CategoriaRepository categorias;
     private final MovimientoInventarioRepository movimientos;
+    private final HistorialPrecioRepository historial;
 
     @Override
     @Transactional
@@ -96,10 +99,15 @@ public class ImportacionServiceImpl implements ImportacionService {
 
             if (p != null) {
                 boolean cambio = false;
+                long precioAntes = p.getPrecioVenta(), costoAntes = p.getCosto();
                 if (p.getPrecioVenta() != precio) { p.setPrecioVenta(precio); cambio = true; }
                 if (costo != null && costo > 0 && p.getCosto() != costo) { p.setCosto(costo); cambio = true; }
                 if (codigo != null && p.getCodigoBarras() == null) { p.setCodigoBarras(codigo); cambio = true; }
                 if (!p.isActivo()) { p.setActivo(true); cambio = true; }
+                if (precioAntes != p.getPrecioVenta() || costoAntes != p.getCosto())
+                    historial.save(new HistorialPrecio(UUID.randomUUID(), p.getId(), usuarioId, ahora,
+                            HistorialPrecio.IMPORTACION, precioAntes, p.getPrecioVenta(), costoAntes, p.getCosto(),
+                            p.getPrecioEmpaque(), p.getPrecioEmpaque()));
                 if (cambio) actualizados++; else sinCambios++;
             } else {
                 if (nombre == null) {

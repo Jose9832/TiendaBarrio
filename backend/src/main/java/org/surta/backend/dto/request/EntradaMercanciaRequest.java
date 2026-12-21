@@ -1,6 +1,8 @@
 package org.surta.backend.dto.request;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -25,7 +27,7 @@ public record EntradaMercanciaRequest(
      * porEmpaque = true: cantidad son empaques completos y costoUnitario es el costo de UN empaque;
      * el backend lo pasa a unidades (stock y costo del producto van siempre por unidad).
      */
-    public record Item(@NotNull UUID productoId, @NotNull @Positive BigDecimal cantidad,
+    public record Item(@NotNull UUID productoId, @NotNull @Positive @DecimalMax("1000000") @Digits(integer = 7, fraction = 3) BigDecimal cantidad,
                        @PositiveOrZero long costoUnitario, Boolean porEmpaque) {
 
         public Item(UUID productoId, BigDecimal cantidad, long costoUnitario) {

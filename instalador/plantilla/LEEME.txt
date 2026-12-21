@@ -5,11 +5,18 @@ TIENDA RENACER - INSTALACION EN EL PC DE LA TIENDA
 3. Si la impresora de recibos es la impresora predeterminada, marque
    "Imprimir los recibos directo".
 4. Al final se abre una ventana negra que configura la base de datos. Espere
-   a que diga "quedo instalada y funcionando" y anote la direccion para los celulares.
+   a que diga "quedo instalada y funcionando" (si marco la opcion del WiFi, anote
+   tambien la direccion para los celulares).
 
 - La tienda queda en el escritorio: acceso directo "Tienda RENACER".
 - Arranca sola cada vez que se prende el PC y funciona sin internet.
 - Respaldo automatico todos los dias a las 10 p. m. en C:\TiendaRenacer\respaldos
+  (y una copia en la carpeta de USB/OneDrive si se escribio al instalar).
+- Una vez al mes, pruebe que los respaldos sirven (PowerShell como administrador):
+    powershell -ExecutionPolicy Bypass -File C:\TiendaRenacer\probar-respaldo.ps1
+- Por seguridad, solo este PC abre la tienda. Para usarla desde celulares en el WiFi,
+  vuelva a correr el instalador y marque "Dejar abrir la tienda desde celulares".
+- Si alguien se equivoca 5 veces con la clave, ese usuario queda bloqueado 15 minutos en ese equipo.
 - Para actualizar: abra el instalador nuevo. No borra datos.
 - Desinstalar: Configuracion de Windows > Aplicaciones > Tienda RENACER.
   Los datos quedan en C:\TiendaRenacer\datos por si se reinstala.

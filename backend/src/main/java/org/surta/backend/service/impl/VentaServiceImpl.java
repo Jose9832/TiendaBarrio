@@ -1,5 +1,7 @@
 package org.surta.backend.service.impl;
 
+import lombok.extern.slf4j.Slf4j;
+import org.surta.backend.security.UsuarioActual;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -24,6 +26,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -80,6 +83,9 @@ public class VentaServiceImpl implements VentaService {
                 throw new ReglaNegocioException("«" + p.getNombre() + "» no se vende por empaque");
             if (empaque && l.cantidad().stripTrailingZeros().scale() > 0)
                 throw new ReglaNegocioException("Los empaques se venden completos: la cantidad debe ser entera");
+            if (!empaque && !p.isPrecioLibre() && p.getUnidad() == UnidadMedida.UND
+                    && l.cantidad().stripTrailingZeros().scale() > 0)
+                throw new ReglaNegocioException("«" + p.getNombre() + "» se vende por unidades: la cantidad debe ser entera");
             // Con empaque: precio y costo son del empaque, y al inventario salen todas sus unidades.
             int porEmpaque = empaque ? p.getUnidadesPorEmpaque() : 1;
             long precio = p.isPrecioLibre() ? l.precioUnitario() : empaque ? p.getPrecioEmpaque() : p.getPrecioVenta();
@@ -180,6 +186,7 @@ public class VentaServiceImpl implements VentaService {
                     null, ahora, "anulacion:" + v.getId()));
         }
         fiadoService.revertir(v.getId(), usuarioId);
+        log.info("auditoria accion=anular_venta venta={} total={} usuario={}", v.getId(), v.getTotal(), UsuarioActual.describir());
         return VentaMapper.toResponse(v);
     }
 

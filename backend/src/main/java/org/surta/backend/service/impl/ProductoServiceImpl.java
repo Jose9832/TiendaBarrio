@@ -1,5 +1,10 @@
 package org.surta.backend.service.impl;
 
+import lombok.extern.slf4j.Slf4j;
+import java.time.Instant;
+import org.surta.backend.security.UsuarioActual;
+import org.surta.backend.repository.HistorialPrecioRepository;
+import org.surta.backend.domain.HistorialPrecio;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +33,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -38,6 +44,7 @@ public class ProductoServiceImpl implements ProductoService {
     private final MovimientoInventarioRepository movimientos;
     private final ProveedorRepository proveedores;
     private final UsuarioRepository usuarios;
+    private final HistorialPrecioRepository historial;
 
     @Override
     @Transactional
@@ -60,7 +67,17 @@ public class ProductoServiceImpl implements ProductoService {
                 throw new ReglaNegocioException("«" + p.getNombre() + "» tiene " + stock.stripTrailingZeros().toPlainString()
                         + " en inventario y no puede pasar a precio libre. Cree un producto nuevo de precio libre");
         }
+        long precioAntes = p.getPrecioVenta(), costoAntes = p.getCosto();
+        Long empaqueAntes = p.getPrecioEmpaque();
         ProductoMapper.actualizar(p, request, categoria(request.categoriaId()));
+        if (precioAntes != p.getPrecioVenta() || costoAntes != p.getCosto() || !Objects.equals(empaqueAntes, p.getPrecioEmpaque())) {
+            historial.save(new HistorialPrecio(UUID.randomUUID(), p.getId(), UsuarioActual.id(), Instant.now(),
+                    HistorialPrecio.EDICION, precioAntes, p.getPrecioVenta(), costoAntes, p.getCosto(),
+                    empaqueAntes, p.getPrecioEmpaque()));
+            log.info("auditoria accion=cambio_precio producto={} precio={}->{} costo={}->{} empaque={}->{} usuario={}",
+                    p.getId(), precioAntes, p.getPrecioVenta(), costoAntes, p.getCosto(), empaqueAntes, p.getPrecioEmpaque(),
+                    UsuarioActual.describir());
+        }
         return respuesta(p);
     }
 
@@ -71,6 +88,8 @@ public class ProductoServiceImpl implements ProductoService {
         p.setActivo(false);
         p.setFavorito(false);
         p.setCodigoBarras(null);
+        log.info("auditoria accion=eliminar_producto producto={} nombre=\"{}\" usuario={}", p.getId(),
+                p.getNombre().replaceAll("[\\r\\n\"]", " "), UsuarioActual.describir());
     }
 
     @Override

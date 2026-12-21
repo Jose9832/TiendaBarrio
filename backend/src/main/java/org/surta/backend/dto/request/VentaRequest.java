@@ -1,6 +1,8 @@
 package org.surta.backend.dto.request;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -18,8 +20,8 @@ import java.util.UUID;
  */
 public record VentaRequest(
         @NotNull UUID id,
-        @NotEmpty List<@Valid Linea> lineas,
-        @NotEmpty List<@Valid PagoRequest> pagos,
+        @NotEmpty @Size(max = 200) List<@Valid Linea> lineas,
+        @NotEmpty @Size(max = 10) List<@Valid PagoRequest> pagos,
         /** Solo si parte se paga con fiado. */
         UUID clienteId,
         /** Clave del dueño, solo cuando el fiado la requiere (pasa el límite o el vecino está en mora). */
@@ -30,7 +32,8 @@ public record VentaRequest(
      * obligatorio; en los demás productos el precio lo pone siempre el backend y mandarlo es un error.
      * modalidad: UNIDAD (por defecto) o EMPAQUE; con EMPAQUE la cantidad son empaques completos.
      */
-    public record Linea(@NotNull UUID productoId, @NotNull @Positive BigDecimal cantidad,
+    public record Linea(@NotNull UUID productoId,
+                        @NotNull @Positive @DecimalMax("100000") @Digits(integer = 6, fraction = 3) BigDecimal cantidad,
                         @Positive Long precioUnitario, @Size(max = 120) String descripcion,
                         ModalidadVenta modalidad) {
 

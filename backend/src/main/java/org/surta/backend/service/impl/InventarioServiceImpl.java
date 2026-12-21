@@ -1,5 +1,7 @@
 package org.surta.backend.service.impl;
 
+import org.surta.backend.repository.OperacionRegistradaRepository;
+import org.surta.backend.domain.OperacionRegistrada;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -34,6 +36,7 @@ import java.util.stream.Collectors;
 public class InventarioServiceImpl implements InventarioService {
 
     private final MovimientoInventarioRepository movimientos;
+    private final OperacionRegistradaRepository operaciones;
     private final ProductoRepository productos;
     private final ProveedorRepository proveedores;
 
@@ -47,6 +50,9 @@ public class InventarioServiceImpl implements InventarioService {
         String referencia = "entrada:" + request.id();
         List<MovimientoInventario> previos = movimientos.findByReferencia(referencia);
         if (!previos.isEmpty()) return respuesta(request.id(), previos);
+        // Dos envíos simultáneos del mismo id pasan los dos la consulta de arriba: la llave primaria
+        // de esta marca hace esperar al segundo y luego lo rechaza (409), así el stock no sube dos veces.
+        operaciones.saveAndFlush(new OperacionRegistrada(referencia, Instant.now()));
 
         if (request.proveedorId() != null && !proveedores.existsById(request.proveedorId()))
             throw new RecursoNoEncontradoException("Proveedor", request.proveedorId());

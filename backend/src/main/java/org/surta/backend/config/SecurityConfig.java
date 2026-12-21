@@ -21,6 +21,9 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.surta.backend.security.RegistroSeguridadFiltro;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -39,6 +42,10 @@ import java.util.List;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    static final String CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            + "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; "
+            + "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http
@@ -48,10 +55,27 @@ public class SecurityConfig {
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/salud").permitAll()
-                        .requestMatchers("/api/**").authenticated()
+                        // Lo que usa el cajero. Denegar por defecto: cualquier otra ruta de la API es solo del dueño,
+                        // así un endpoint nuevo al que se le olvide @PreAuthorize no queda abierto al cajero.
+                        // (Los @PreAuthorize de los controladores siguen aplicando encima de esto.)
+                        .requestMatchers(HttpMethod.GET, "/api/productos", "/api/productos/catalogo", "/api/productos/{id}",
+                                "/api/inventario/alertas",
+                                "/api/ventas", "/api/ventas/{id}",
+                                "/api/caja/actual", "/api/caja/salidas",
+                                "/api/clientes", "/api/clientes/todos", "/api/clientes/atrasados", "/api/clientes/{id}",
+                                "/api/clientes/{id}/movimientos", "/api/clientes/{id}/compras").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/ventas", "/api/caja/abrir", "/api/caja/cerrar",
+                                "/api/caja/salidas", "/api/clientes/{id}/abonos").authenticated()
+                        .requestMatchers("/api/**").hasRole("DUENO")
                         // Lo demás es la página (frontend compilado en static/): en la instalación en un PC
                         // el mismo programa entrega la página y la API por un solo puerto.
                         .anyRequest().permitAll())
+                // Cabeceras de seguridad. La página no carga nada de otros sitios; el estilo en línea es de React.
+                .headers(h -> h
+                        .contentSecurityPolicy(c -> c.policyDirectives(CSP))
+                        .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
+                // Registro de accesos negados y errores 5xx (después de cargar el contexto, para saber quién era).
+                .addFilterAfter(new RegistroSeguridadFiltro(), SecurityContextHolderFilter.class)
                 .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(rolDesdeClaim())))
                 .build();
     }

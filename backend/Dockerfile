@@ -13,7 +13,11 @@ RUN ./mvnw -B -q package -DskipTests
 # 2) Imagen liviana solo con el JRE
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-COPY --from=build /app/target/*.jar app.jar
+# El programa no corre como root: si alguien lo comprometiera, no tendría el contenedor completo.
+RUN groupadd --system app && useradd --system --gid app --home-dir /app --shell /usr/sbin/nologin app \
+    && chown app:app /app
+COPY --from=build --chown=app:app /app/target/*.jar app.jar
+USER app
 
 # El plan gratis de Render trae 512 MB y poca CPU: que Java use hasta el 75 %, un recolector sencillo
 # y solo el primer nivel del compilador JIT (arranca bastante más rápido; para una tienda alcanza).

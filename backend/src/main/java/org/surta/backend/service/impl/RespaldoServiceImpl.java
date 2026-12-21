@@ -1,6 +1,7 @@
 package org.surta.backend.service.impl;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -40,18 +41,28 @@ public class RespaldoServiceImpl implements RespaldoService {
     private final int conservar;
     private final String pgDump;
     private final ZoneId zona;
+    /** Segunda carpeta, fuera de este disco (USB, OneDrive, Google Drive). null = sin copia. */
+    private final Path copia;
 
+    @Autowired
     public RespaldoServiceImpl(JdbcConnectionDetails conexion,
                                @Value("${pos.respaldo.directorio:respaldos}") Path directorio,
                                @Value("${pos.respaldo.conservar:14}") int conservar,
                                @Value("${pos.respaldo.pg-dump:pg_dump}") String pgDump,
-                               @Value("${pos.zona:America/Bogota}") String zona) {
+                               @Value("${pos.zona:America/Bogota}") String zona,
+                               @Value("${pos.respaldo.copia-directorio:}") String copia) {
         if (conservar < 1) throw new IllegalStateException("pos.respaldo.conservar debe ser al menos 1");
         this.conexion = conexion;
         this.directorio = directorio;
         this.conservar = conservar;
         this.pgDump = pgDump;
         this.zona = ZoneId.of(zona);
+        this.copia = copia == null || copia.isBlank() ? null : Path.of(copia.trim());
+    }
+
+    /** Sin copia externa. */
+    public RespaldoServiceImpl(JdbcConnectionDetails conexion, Path directorio, int conservar, String pgDump, String zona) {
+        this(conexion, directorio, conservar, pgDump, zona, null);
     }
 
     /** Respaldo automático. Si falla, queda en el log y la app sigue funcionando. */
@@ -91,6 +102,7 @@ public class RespaldoServiceImpl implements RespaldoService {
             }
             Files.move(parcial, destino, StandardCopyOption.REPLACE_EXISTING);
             podar(directorio, conservar);
+            copiarAfuera(destino);
             return respuesta(destino);
         } catch (IOException e) {
             borrarSinFallar(parcial);
@@ -100,6 +112,23 @@ public class RespaldoServiceImpl implements RespaldoService {
             Thread.currentThread().interrupt();
             borrarSinFallar(parcial);
             throw new RespaldoException("El respaldo se interrumpió", e);
+        }
+    }
+
+    /**
+     * Copia el respaldo a la segunda carpeta (si un ransomware o un daño cifra este disco, queda la otra copia).
+     * Si la copia falla (USB desconectada, sin espacio) el respaldo local sigue siendo bueno: solo queda en el log.
+     */
+    private void copiarAfuera(Path respaldo) {
+        if (copia == null) return;
+        try {
+            Files.createDirectories(copia);
+            Path parcialCopia = copia.resolve(respaldo.getFileName() + ".parcial");
+            Files.copy(respaldo, parcialCopia, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(parcialCopia, copia.resolve(respaldo.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+            podar(copia, conservar);
+        } catch (IOException e) {
+            log.error("seguridad accion=copia_respaldo resultado=fallo carpeta={} error={}", copia, e.toString());
         }
     }
 

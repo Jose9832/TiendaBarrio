@@ -87,10 +87,21 @@ class VentaServiceTest extends IntegrationTest {
     @Test
     void cantidad_decimal_redondea_la_linea_al_peso() {
         abrirCaja();
-        // 0,5 × 2.530 = 1.265 → total 1.250
-        VentaResponse v = vender("0.5", pago(MedioPago.NEQUI, 1_250));
+        UUID queso = productoService.crear(new ProductoRequest(UUID.randomUUID(), "Queso por libra", null, null, null,
+                2_530, 1_800, BigDecimal.ZERO, UnidadMedida.LB, false, false)).id();
+        // 0,5 lb × 2.530 = 1.265 → total 1.250
+        VentaResponse v = ventaService.registrar(cajero.getId(), new VentaRequest(UUID.randomUUID(),
+                List.of(new VentaRequest.Linea(queso, new BigDecimal("0.5"), null, null)),
+                List.of(pago(MedioPago.NEQUI, 1_250)), null, null));
         assertEquals(1_265, v.subtotal());
         assertEquals(1_250, v.total());
+    }
+
+    @Test
+    void lo_que_se_vende_por_unidad_no_acepta_cantidades_con_decimales() {
+        abrirCaja();
+        var e = assertThrows(ReglaNegocioException.class, () -> vender("0.5", pago(MedioPago.NEQUI, 1_250)));
+        assertTrue(e.getMessage().contains("entera"));
     }
 
     @Test

@@ -35,13 +35,14 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Tasks]
 Name: "impresiondirecta"; Description: "Imprimir los recibos directo en la impresora predeterminada, sin ventana de impresión (marque solo si la predeterminada es la impresora de recibos)"; Flags: unchecked
+Name: "accesowifi"; Description: "Dejar abrir la tienda desde celulares en el mismo WiFi (menos seguro: por el WiFi la información viaja sin cifrar; márquelo solo si lo van a usar)"; Flags: unchecked
 
 [Files]
 Source: "paquete\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Run]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
-  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\instalar.ps1"" -Carpeta ""{app}"" {code:ParamDueno} {code:ParamImpresion}"; \
+  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\instalar.ps1"" -Carpeta ""{app}"" {code:ParamDueno} {code:ParamImpresion} {code:ParamWifi} {code:ParamCopia}"; \
   StatusMsg: "Configurando la base de datos y el programa (puede tardar unos minutos)..."; Flags: waituntilterminated
 
 [UninstallRun]
@@ -52,6 +53,7 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
 [Code]
 var
   PaginaDueno: TInputQueryWizardPage;
+  PaginaCopia: TInputQueryWizardPage;
 
 function YaInstalado(): Boolean;
 begin
@@ -66,6 +68,17 @@ begin
   PaginaDueno.Add('Usuario:', False);
   PaginaDueno.Add('Clave:', True);
   PaginaDueno.Add('Repita la clave:', True);
+
+  PaginaCopia := CreateInputQueryPage(PaginaDueno.ID,
+    'Copia de los respaldos (opcional)', 'Una segunda copia fuera de este disco protege la información si el PC se daña o le entra un virus.',
+    'Escriba una carpeta en una memoria USB que quede conectada o en OneDrive / Google Drive (por ejemplo C:\Users\Tienda\OneDrive\RespaldosTienda). Déjelo vacío si no tiene.');
+  PaginaCopia.Add('Carpeta:', False);
+  PaginaCopia.Values[0] := GetPreviousData('CarpetaCopia', '');
+end;
+
+procedure RegisterPreviousData(PreviousDataKey: Integer);
+begin
+  SetPreviousData(PreviousDataKey, 'CarpetaCopia', Trim(PaginaCopia.Values[0]));
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -107,6 +120,19 @@ begin
       Result := False;
     end;
   end;
+  if (CurPageID = PaginaCopia.ID) and (Trim(PaginaCopia.Values[0]) <> '') then
+  begin
+    if (Pos(':\', Trim(PaginaCopia.Values[0])) <> 2) and (Copy(Trim(PaginaCopia.Values[0]), 1, 2) <> '\\') then
+    begin
+      MsgBox('Escriba la carpeta completa, por ejemplo E:\Respaldos o C:\Users\Tienda\OneDrive\Respaldos.', mbError, MB_OK);
+      Result := False;
+    end
+    else if Pos('"', PaginaCopia.Values[0]) > 0 then
+    begin
+      MsgBox('La carpeta no puede tener comillas.', mbError, MB_OK);
+      Result := False;
+    end;
+  end;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -144,4 +170,23 @@ end;
 function ParamImpresion(Param: String): String;
 begin
   if WizardIsTaskSelected('impresiondirecta') then Result := '-ImpresionDirecta' else Result := '';
+end;
+
+function ParamWifi(Param: String): String;
+begin
+  if WizardIsTaskSelected('accesowifi') then Result := '-AccesoWifi' else Result := '';
+end;
+
+function ParamCopia(Param: String): String;
+var S: String;
+begin
+  // Sin barra al final: «"E:\Respaldos\"» confundiría a PowerShell (\" es una comilla escapada).
+  S := RemoveBackslash(Trim(PaginaCopia.Values[0]));
+  if S = '' then
+    Result := ''
+  else
+  begin
+    if Length(S) = 2 then S := S + '\RespaldosTienda'; // la raíz de una USB (E:) → una carpeta dentro
+    Result := '-CarpetaCopia "' + S + '"';
+  end;
 end;

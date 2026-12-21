@@ -30,3 +30,5 @@ services:
         sync: false
       - key: POS_RESPALDO_CRON      # sin pg_dump en el servidor: se apaga el respaldo automático
         value: "-"
+      - key: SERVER_FORWARD_HEADERS_STRATEGY   # IP real del cliente detrás del proxy de Render (límite de intentos, registros)
+        value: native

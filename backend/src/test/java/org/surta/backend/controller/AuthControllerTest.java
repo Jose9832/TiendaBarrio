@@ -6,6 +6,7 @@ import org.surta.backend.support.ApiTest;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -59,5 +60,33 @@ class AuthControllerTest extends ApiTest {
         // En las pruebas no hay frontend compilado: sin token responde 404, no 401.
         enviar(get("/assets/no-existe.js"), null).andExpect(status().isNotFound());
         enviar(get("/api/ventas"), null).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void cinco_claves_malas_bloquean_y_la_sexta_responde_429_aunque_sea_correcta() throws Exception {
+        String username = usuario(Rol.CAJERO).getUsername();
+        for (int i = 0; i < 5; i++)
+            enviar(post("/api/auth/login"), null, login(username, "mala-" + i)).andExpect(status().isUnauthorized());
+
+        enviar(post("/api/auth/login"), null, login(username, CLAVE))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"));
+    }
+
+    @Test
+    void un_acierto_borra_los_fallos_anteriores() throws Exception {
+        String username = usuario(Rol.CAJERO).getUsername();
+        for (int i = 0; i < 4; i++)
+            enviar(post("/api/auth/login"), null, login(username, "mala")).andExpect(status().isUnauthorized());
+        enviar(post("/api/auth/login"), null, login(username, CLAVE)).andExpect(status().isOk());
+        for (int i = 0; i < 4; i++)
+            enviar(post("/api/auth/login"), null, login(username, "mala")).andExpect(status().isUnauthorized());
+        enviar(post("/api/auth/login"), null, login(username, CLAVE)).andExpect(status().isOk());
+    }
+
+    @Test
+    void clave_gigante_responde_400_y_no_500() throws Exception {
+        enviar(post("/api/auth/login"), null, login("alguien", "x".repeat(10_000)))
+                .andExpect(status().isBadRequest());
     }
 }

@@ -11,7 +11,12 @@ param(
     # Archivo temporal con dos líneas: usuario y clave del dueño (lo escribe el instalador y se borra aquí).
     [string]$ArchivoDueno = '',
     # Abre la tienda con impresión directa: el recibo sale en la impresora predeterminada sin preguntar.
-    [switch]$ImpresionDirecta
+    [switch]$ImpresionDirecta,
+    # Deja entrar desde celulares en el mismo WiFi. Sin esto el programa solo escucha en este PC (más seguro:
+    # por el WiFi la información viaja sin cifrar).
+    [switch]$AccesoWifi,
+    # Segunda carpeta para los respaldos, fuera de este disco (USB, OneDrive, Google Drive). Vacío = sin copia.
+    [string]$CarpetaCopia = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -45,6 +50,12 @@ function Ejecutar($exe, [string[]]$argumentos) {
 function Psql($sql) {
     Ejecutar (Join-Path $pgBin 'psql.exe') @('-h', 'localhost', '-p', "$PuertoBase", '-U', 'postgres', '-d', 'postgres',
         '-v', 'ON_ERROR_STOP=1', '-tAc', $sql)
+}
+# Cambia (o quita, con $valor = $null) una línea clave=valor de config\application.properties.
+function Fijar-Propiedad([string]$clave, $valor) {
+    $lineas = @(Get-Content $configArchivo | Where-Object { $_ -notmatch ('^' + [regex]::Escape($clave) + '=') })
+    if ($null -ne $valor) { $lineas += "$clave=$valor" }
+    Set-Content -Path $configArchivo -Value $lineas -Encoding UTF8
 }
 function Puerto-Libre([int]$desde) {
     for ($p = $desde; $p -lt $desde + 20; $p++) {
@@ -154,12 +165,36 @@ logging.file.name=$carpetaW/logs/tienda.log
     $puertoApp = ((Get-Content $configArchivo | Where-Object { $_ -match '^server\.port=' }) -replace 'server\.port=', '').Trim()
     $url = "http://localhost:$puertoApp"
 
+    # Sin la opción de WiFi el programa solo atiende a este PC (127.0.0.1). Se aplica también al actualizar.
+    if ($AccesoWifi) { Fijar-Propiedad 'server.address' $null } else { Fijar-Propiedad 'server.address' '127.0.0.1' }
+    if ($CarpetaCopia.Trim()) {
+        $copia = $CarpetaCopia.Trim().TrimEnd('\')
+        New-Item -ItemType Directory -Force -Path $copia | Out-Null
+        Fijar-Propiedad 'pos.respaldo.copia-directorio' $copia.Replace('\', '/')
+        & icacls $copia /grant '*S-1-5-19:(OI)(CI)M' /Q | Out-Null
+        Write-Host "Los respaldos también se copiarán en $copia"
+    }
+
+    # ------------------------------------------------------------ Permisos de las carpetas
+    # El programa corre con la cuenta limitada LocalService (no SYSTEM): si alguien lo comprometiera, no tendría el PC.
+    # La cajera (usuario normal) puede usar el programa pero no cambiarlo ni leer la base, la configuración o los respaldos.
+    Paso 'Permisos'
+    $admins = '*S-1-5-32-544'; $sistema = '*S-1-5-18'; $usuarios = '*S-1-5-32-545'; $servicioLocal = '*S-1-5-19'; $servicioRed = '*S-1-5-20'
+    & icacls $Carpeta /inheritance:r /grant:r "${admins}:(OI)(CI)F" "${sistema}:(OI)(CI)F" "${usuarios}:(OI)(CI)RX" "${servicioLocal}:(OI)(CI)RX" /Q | Out-Null
+    & icacls $configDir /inheritance:r /grant:r "${admins}:(OI)(CI)F" "${sistema}:(OI)(CI)F" "${servicioLocal}:(OI)(CI)R" /T /Q | Out-Null
+    & icacls (Join-Path $Carpeta 'datos') /inheritance:r /grant:r "${admins}:(OI)(CI)F" "${sistema}:(OI)(CI)F" "${servicioRed}:(OI)(CI)F" /T /Q | Out-Null
+    foreach ($d in @('logs', 'respaldos')) {
+        $ruta = Join-Path $Carpeta $d
+        New-Item -ItemType Directory -Force -Path $ruta | Out-Null
+        & icacls $ruta /inheritance:r /grant:r "${admins}:(OI)(CI)F" "${sistema}:(OI)(CI)F" "${servicioLocal}:(OI)(CI)M" /T /Q | Out-Null
+    }
+
     # ------------------------------------------------------------ Arranque automático del programa
     Paso 'Arranque automático con Windows'
     $accion = New-ScheduledTaskAction -Execute $java -Argument "-Xmx512m -jar `"$Carpeta\app.jar`"" -WorkingDirectory $Carpeta
     $disparador = New-ScheduledTaskTrigger -AtStartup
     $disparador.Delay = 'PT20S'   # da tiempo a que arranque la base
-    $cuenta = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    $cuenta = New-ScheduledTaskPrincipal -UserId 'NT AUTHORITY\LOCALSERVICE' -LogonType ServiceAccount -RunLevel Limited
     $ajustes = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 `
         -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
     Register-ScheduledTask -TaskName $tarea -Action $accion -Trigger $disparador -Principal $cuenta -Settings $ajustes -Force | Out-Null
@@ -168,8 +203,12 @@ logging.file.name=$carpetaW/logs/tienda.log
     # ------------------------------------------------------------ Firewall: celulares en el WiFi de la tienda
     Paso 'Permiso en el firewall'
     Get-NetFirewallRule -DisplayName $tarea -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-    New-NetFirewallRule -DisplayName $tarea -Direction Inbound -Protocol TCP -LocalPort $puertoApp `
-        -Action Allow -Profile Private, Domain | Out-Null
+    if ($AccesoWifi) {
+        New-NetFirewallRule -DisplayName $tarea -Direction Inbound -Protocol TCP -LocalPort $puertoApp `
+            -Action Allow -Profile Private, Domain | Out-Null
+    } else {
+        Write-Host 'Solo este PC puede abrir la tienda (no se abre el puerto en el WiFi).'
+    }
 
     # ------------------------------------------------------------ Acceso directo (ventana propia, como un programa)
     Paso 'Acceso directo en el escritorio'
@@ -190,18 +229,23 @@ logging.file.name=$carpetaW/logs/tienda.log
     Paso 'Esperando a que el programa arranque (puede tardar un minuto)'
     $listo = $false
     for ($i = 0; $i -lt 60; $i++) {
-        try { Invoke-WebRequest -Uri "$url/api/salud" -UseBasicParsing -TimeoutSec 3 | Out-Null; $listo = $true; break }
+        try { Invoke-WebRequest -Uri "http://127.0.0.1:$puertoApp/api/salud" -UseBasicParsing -TimeoutSec 3 | Out-Null; $listo = $true; break }
         catch { Start-Sleep -Seconds 2 }
     }
     Write-Host ''
     if ($listo) {
         Write-Host 'Tienda RENACER quedó instalada y funcionando.' -ForegroundColor Green
         Write-Host "En este PC: acceso directo «Tienda RENACER» en el escritorio ($url)"
-        Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-            Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } |
-            ForEach-Object { Write-Host "Desde un celular en el mismo WiFi: http://$($_.IPAddress):$puertoApp" }
-        Write-Host ''
-        Read-Host 'Anote la dirección para los celulares y presione Enter para terminar'
+        if ($AccesoWifi) {
+            Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+                Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } |
+                ForEach-Object { Write-Host "Desde un celular en el mismo WiFi: http://$($_.IPAddress):$puertoApp" }
+            Write-Host ''
+            Read-Host 'Anote la dirección para los celulares y presione Enter para terminar'
+        } else {
+            Write-Host ''
+            Read-Host 'Presione Enter para terminar'
+        }
     } else {
         Write-Host "El programa no respondió todavía. Espere un minuto y abra el acceso directo; si sigue sin abrir, revise $Carpeta\logs\tienda.log" -ForegroundColor Yellow
         Read-Host 'Presione Enter para cerrar'
