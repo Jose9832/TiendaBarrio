@@ -59,7 +59,7 @@ public class SecurityConfig {
                         // así un endpoint nuevo al que se le olvide @PreAuthorize no queda abierto al cajero.
                         // (Los @PreAuthorize de los controladores siguen aplicando encima de esto.)
                         .requestMatchers(HttpMethod.GET, "/api/productos", "/api/productos/catalogo", "/api/productos/{id}",
-                                "/api/inventario/alertas",
+                                "/api/inventario/alertas", "/api/bodega",
                                 "/api/ventas", "/api/ventas/{id}",
                                 "/api/caja/actual", "/api/caja/salidas",
                                 "/api/clientes", "/api/clientes/todos", "/api/clientes/atrasados", "/api/clientes/{id}",

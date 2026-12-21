@@ -70,7 +70,8 @@ export interface MovimientoFiado {
 /** Historial de compras de un cliente (sin anuladas en las cuentas). */
 export interface ComprasCliente { numeroCompras: number; totalGastado: number; ultimaCompra: string | null; ventas: Venta[] }
 
-export type TipoMovimiento = "VENTA" | "COMPRA" | "AJUSTE" | "MERMA" | "INICIAL";
+/** TRASLADO: mercancía que pasa de la bodega a la tienda. */
+export type TipoMovimiento = "VENTA" | "COMPRA" | "AJUSTE" | "MERMA" | "INICIAL" | "TRASLADO";
 /** Movimiento de inventario de un producto: cantidad en unidades, con signo. */
 export interface MovimientoProducto {
   id: string; fecha: string; tipo: TipoMovimiento; cantidad: number; costoUnitario: number | null; costoTotalCompra: number | null;
@@ -105,3 +106,12 @@ export interface ImportacionResponse {
   creados: number; actualizados: number; sinCambios: number;
   errores: { fila: number | null; nombre: string | null; mensaje: string }[];
 }
+
+/** Bodega: inventario aparte del de la tienda. Sin costos (también lo ve el cajero). */
+export interface BodegaItem {
+  productoId: string; nombre: string; alias: string | null; codigoBarras: string | null; unidad: Unidad;
+  stockBodega: number; stockTienda: number;
+}
+/** Entrada a bodega o traslado a tienda. */
+export interface MovimientoBodegaRequest { id: string; items: { productoId: string; cantidad: number }[]; nota: string | null }
+export interface AjusteBodegaRequest { id: string; productoId: string; stockReal: number; nota: string | null }

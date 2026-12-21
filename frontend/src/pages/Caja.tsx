@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/api";
 import type { Modalidad, Producto, Turno } from "../api/types";
 import { cantidad, cop, fechaHora, fechaLocal, hoy, normalizar, redondear3, UNIDAD } from "../lib/format";
+import { useLectorCodigo } from "../lib/lector";
 import { useAccion, useCaja, useCatalogo } from "../lib/queries";
 import { cantidadLinea, cotizar, REDONDEO, unidadesLinea } from "../lib/venta";
 import { useTicket } from "../store/ticket";
@@ -64,29 +65,10 @@ function PantallaVenta({ turno }: { turno: Turno }) {
       .sort((a, b) => Number(a.precioLibre) - Number(b.precioLibre) || a.nombre.localeCompare(b.nombre, "es"));
   }, [productos, buscar, filtro]);
 
-  // El lector escribe como un teclado muy rápido y termina con Enter. Si no hay ningún campo con el cursor,
-  // igual se toma el código: así se puede escanear sin hacer clic primero en el buscador.
-  const escanear = useRef<(codigo: string) => void>(() => {});
-  escanear.current = (codigo: string) => {
-    const p = porCodigo(codigo);
-    if (p) tocar(p); else codigoNuevo(codigo.trim());
-  };
-
-  // Atajos: F1 buscar · F2 cobrar · F4 fiado
+  // Atajos: F1 buscar · F2 cobrar · F4 fiado (la pistola lectora la atiende useLectorCodigo, más abajo)
   useEffect(() => {
-    let codigo = "";
-    let ultima = 0;
     const tecla = (e: KeyboardEvent) => {
       if (useUi.getState().modal) { if (e.key === "Escape") cerrarModal(); return; }
-      const t = e.target as HTMLElement | null;
-      const enCampo = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
-      if (!enCampo) {
-        const ahora = performance.now();
-        if (ahora - ultima > 80) codigo = "";
-        ultima = ahora;
-        if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) codigo += e.key;
-        else if (e.key === "Enter" && codigo.length >= 6) { e.preventDefault(); const c = codigo; codigo = ""; escanear.current(c); return; }
-      }
       if (e.key === "F1") { e.preventDefault(); buscador.current?.focus(); }
       if (e.key === "F2" && useTicket.getState().lineas.length) { e.preventDefault(); abrirCobro("efectivo"); }
       if (e.key === "F4" && useTicket.getState().lineas.length) { e.preventDefault(); abrirCobro("fiado"); }
@@ -117,6 +99,14 @@ function PantallaVenta({ turno }: { turno: Turno }) {
     if (!esDueno) return avisar(`El código ${c} no está registrado. Pídale al dueño que cree el producto.`, "error");
     abrirProducto(null, { codigo: c, alCrear: tocar });
   }
+
+  // Pistola lectora (de Andry): suma el producto aunque el buscador no tenga el foco.
+  // Si el código no existe, el dueño lo crea ahí mismo y queda en la venta.
+  useLectorCodigo((codigo) => {
+    setBuscar("");
+    const p = porCodigo(codigo);
+    if (p) tocar(p); else codigoNuevo(codigo.trim());
+  });
 
   if (isLoading) return <Cargando texto="Cargando productos…" />;
 

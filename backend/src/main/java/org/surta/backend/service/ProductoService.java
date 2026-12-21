@@ -17,12 +17,6 @@ public interface ProductoService {
 
     ProductoResponse obtener(UUID id);
 
-    /**
-     * Quita el producto del catálogo. No se borra de la base: las ventas y movimientos viejos lo siguen nombrando.
-     * Libera su código de barras para que se pueda usar en otro producto.
-     */
-    void eliminar(UUID id);
-
     /** Últimos movimientos de inventario del producto (compras, ventas, ajustes), el más reciente primero. */
     List<MovimientoProductoResponse> movimientos(UUID id);
 
@@ -31,6 +25,12 @@ public interface ProductoService {
 
     /** Todos los productos activos, ordenados por nombre (catálogo de la caja). */
     List<ProductoResponse> catalogo();
+
+    /**
+     * Borrado lógico: el producto sale del catálogo, la caja y la bodega, pero sus ventas y movimientos
+     * quedan intactos. Libera el código de barras para poder reutilizarlo. Idempotente.
+     */
+    void eliminar(UUID id);
 
     /** Todos los productos activos con costo, mínimo y proveedor (solo dueño). */
     List<ProductoFichaResponse> fichas();

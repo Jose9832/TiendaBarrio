@@ -147,6 +147,22 @@ class ProductoControllerTest extends ApiTest {
     }
 
     @Test
+    void dueno_elimina_y_el_producto_sale_del_catalogo_pero_queda_en_la_base() throws Exception {
+        UUID id = producto("Pan", 500, 300);
+        enviar(delete("/api/productos/" + id), dueno).andExpect(status().isNoContent());
+        enviar(get("/api/productos/catalogo"), cajero).andExpect(jsonPath("$[?(@.id=='%s')]".formatted(id)).doesNotExist());
+        enviar(get("/api/productos/fichas"), dueno).andExpect(jsonPath("$[?(@.id=='%s')]".formatted(id)).doesNotExist());
+        enviar(get("/api/productos/" + id), cajero).andExpect(status().isOk()); // el historial lo sigue encontrando
+    }
+
+    @Test
+    void eliminar_dos_veces_no_falla() throws Exception {
+        UUID id = producto("Pan", 500, 300);
+        enviar(delete("/api/productos/" + id), dueno).andExpect(status().isNoContent());
+        enviar(delete("/api/productos/" + id), dueno).andExpect(status().isNoContent());
+    }
+
+    @Test
     void eliminar_producto_inexistente_responde_404() throws Exception {
         enviar(delete("/api/productos/" + UUID.randomUUID()), dueno).andExpect(status().isNotFound());
     }
@@ -175,5 +191,22 @@ class ProductoControllerTest extends ApiTest {
                  "favorito":false,"ventaPorDefecto":"EMPAQUE"}""".formatted(id))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.ventaPorDefecto").value("PREGUNTAR"));
+    }
+
+    @Test
+    void cajero_no_elimina() throws Exception {
+        UUID id = producto("Pan", 500, 300);
+        enviar(delete("/api/productos/" + id), cajero).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void eliminar_libera_el_codigo_de_barras_para_otro_producto() throws Exception {
+        UUID viejo = UUID.randomUUID();
+        String cuerpo = """
+                {"id":"%s","nombre":"Arroz","precioVenta":2400,"costo":1900,"stockMinimo":0,"unidad":"UND",
+                 "favorito":false,"codigoBarras":"7701234"}""";
+        enviar(post("/api/productos"), dueno, cuerpo.formatted(viejo)).andExpect(status().isCreated());
+        enviar(delete("/api/productos/" + viejo), dueno).andExpect(status().isNoContent());
+        enviar(post("/api/productos"), dueno, cuerpo.formatted(UUID.randomUUID())).andExpect(status().isCreated());
     }
 }

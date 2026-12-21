@@ -15,6 +15,7 @@ import Inicio from "./pages/Inicio";
 import Caja from "./pages/Caja";
 import Ventas from "./pages/Ventas";
 import Inventario from "./pages/Inventario";
+import Bodega from "./pages/Bodega";
 import Fiado from "./pages/Fiado";
 import Clientes from "./pages/Clientes";
 import Turno from "./pages/Turno";
@@ -24,6 +25,7 @@ const PESTANAS: { id: Pestana; texto: string; soloDueno?: boolean }[] = [
   { id: "caja", texto: "Caja" },
   { id: "ventas", texto: "Ventas" },
   { id: "inventario", texto: "Inventario" },
+  { id: "bodega", texto: "Bodega" },
   { id: "clientes", texto: "Clientes" },
   { id: "fiado", texto: "Fiado" },
   { id: "turno", texto: "Turno" }
@@ -62,7 +64,8 @@ function Tienda() {
         <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
           <div className="flex min-w-0 shrink-0 items-center gap-2.5">
             <img src={logo} alt={`Logo ${TIENDA.nombre}`} className="size-10 shrink-0 rounded-full border border-zinc-700 bg-white object-cover" />
-            <div className="min-w-0">
+            {/* Con 8 pestañas no cabe todo: en pantallas medianas queda solo el logo (el nombre sigue en la pestaña del navegador). */}
+            <div className="min-w-0 md:hidden min-[1700px]:block">
               <p className="truncate text-base leading-tight font-bold sm:text-lg">{TIENDA.nombre}</p>
               <p className="hidden truncate text-xs text-zinc-400 sm:block md:hidden 2xl:block">{TIENDA.eslogan}</p>
             </div>
@@ -76,7 +79,7 @@ function Tienda() {
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <button type="button" onClick={() => ir("turno")} className={`hidden cursor-pointer items-center rounded-full px-3 py-1 text-xs font-semibold xl:inline-flex ${caja ? "bg-white/10 text-zinc-200" : "bg-amber-500 text-zinc-950"}`}>{textoCaja}</button>
-            <span className="hidden items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-zinc-200 sm:inline-flex">
+            <span className="hidden items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-zinc-200 sm:inline-flex md:hidden xl:inline-flex">
               {sesion.nombre} <span className="rounded-full bg-white/15 px-1.5 text-[10px] font-bold">{dueno ? "DUEÑO" : "CAJERO"}</span>
             </span>
             <span className="hidden items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium 2xl:flex">
@@ -95,6 +98,7 @@ function Tienda() {
         {pestana === "caja" && <Caja />}
         {pestana === "ventas" && <Ventas />}
         {pestana === "inventario" && <Inventario />}
+        {pestana === "bodega" && <Bodega />}
         {pestana === "clientes" && <Clientes />}
         {pestana === "fiado" && <Fiado />}
         {pestana === "turno" && <Turno />}

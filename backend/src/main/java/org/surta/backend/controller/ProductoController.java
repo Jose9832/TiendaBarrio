@@ -74,7 +74,7 @@ public class ProductoController {
         return productoService.movimientos(id);
     }
 
-    /** Quitar un producto mal creado o que ya no se vende. Las ventas pasadas no cambian. */
+    /** Quitar un producto mal creado o que ya no se vende (borrado lógico: las ventas pasadas no cambian). */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasRole('DUENO')")

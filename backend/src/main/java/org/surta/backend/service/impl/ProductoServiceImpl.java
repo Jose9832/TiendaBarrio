@@ -87,7 +87,7 @@ public class ProductoServiceImpl implements ProductoService {
         Producto p = buscarEntidad(id);
         p.setActivo(false);
         p.setFavorito(false);
-        p.setCodigoBarras(null);
+        p.setCodigoBarras(null); // el índice único no distingue activos: se libera para otro producto
         log.info("auditoria accion=eliminar_producto producto={} nombre=\"{}\" usuario={}", p.getId(),
                 p.getNombre().replaceAll("[\\r\\n\"]", " "), UsuarioActual.describir());
     }
