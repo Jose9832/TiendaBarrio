@@ -10,6 +10,7 @@ import { abrirModal, avisar, cerrarModal } from "../store/ui";
 import { Cargando, Segmentos, Vacio } from "../ui/Comunes";
 import { Icono } from "../ui/Icono";
 import { abrirImportar } from "./Importar";
+import { ElegirProducto } from "../ui/ElegirProducto";
 import { abrirRecibo } from "./Recibo";
 import { enEmpaques } from "../lib/venta";
 
@@ -468,7 +469,6 @@ function FormEntrada({ proveedorInicial, itemsIniciales }: { proveedorInicial: s
   const [proveedorId, setProveedorId] = useState(proveedorInicial ?? "");
   const [nota, setNota] = useState("");
   const [items, setItems] = useState<ItemEntrada[]>(itemsIniciales);
-  const [elegido, setElegido] = useState("");
   const total = items.reduce((s, i) => s + Math.round((Number(i.cantidad) || 0) * (Number(i.costoUnitario) || 0)), 0);
   const nombre = (pid: string) => fichas.find((p) => p.id === pid)?.nombre ?? "Producto";
   const registrar = useAccion(() => api.entrada({
@@ -476,12 +476,18 @@ function FormEntrada({ proveedorInicial, itemsIniciales }: { proveedorInicial: s
     items: items.filter((i) => Number(i.cantidad) > 0).map((i) => ({ productoId: i.productoId, cantidad: Number(i.cantidad), costoUnitario: Math.round(Number(i.costoUnitario) || 0), porEmpaque: !!i.porEmpaque }))
   }), { ok: (r) => { cerrarModal(); avisar(`Entrada registrada por ${cop(r.costoTotal)}`); } });
 
-  function agregar() {
-    const p = conStock.find((x) => x.id === (elegido || conStock[0]?.id));
+  /** Escaneado o elegido: si ya está en la lista suma 1, si no lo agrega con su costo actual. */
+  function agregar(pid: string) {
+    const p = conStock.find((x) => x.id === pid);
     if (!p) return;
-    const i = items.findIndex((x) => x.productoId === p.id);
-    if (i >= 0) setItems(items.map((x, j) => (j === i ? { ...x, cantidad: String((Number(x.cantidad) || 0) + 1) } : x)));
-    else setItems([...items, { productoId: p.id, cantidad: "1", costoUnitario: String(p.costo) }]);
+    setItems((actual) => actual.some((x) => x.productoId === p.id)
+      ? actual.map((x) => (x.productoId === p.id ? { ...x, cantidad: String((Number(x.cantidad) || 0) + 1) } : x))
+      : [...actual, { productoId: p.id, cantidad: "1", costoUnitario: String(p.costo), porEmpaque: false }]);
+    avisar(`+1 ${p.nombre}`);
+  }
+  /** Código que no existe: se crea el producto y se vuelve a esta entrada con todo lo que ya llevaba. */
+  function codigoNuevo(codigo: string) {
+    abrirProducto(null, { codigo, alCrear: (p) => abrirEntrada(proveedorId || null, [...items, { productoId: p.id, cantidad: "1", costoUnitario: "0" }]) });
   }
   const cambiar = (i: number, campo: "cantidad" | "costoUnitario", v: string) => setItems(items.map((x, j) => (j === i ? { ...x, [campo]: v } : x)));
   /** Cambia entre unidades y empaques: el costo se pasa al del empaque o al de la unidad. */
@@ -500,12 +506,8 @@ function FormEntrada({ proveedorInicial, itemsIniciales }: { proveedorInicial: s
         <div><label className="mb-1 block text-xs font-semibold text-stone-600" htmlFor="en-n">Nota</label>
           <input id="en-n" maxLength={500} className="campo" placeholder="Ej: factura 1234, pagada al camión" value={nota} onChange={(e) => setNota(e.target.value)} /></div>
       </div>
-      <div className="flex gap-2">
-        <select aria-label="Producto" className="campo flex-1" value={elegido} onChange={(e) => setElegido(e.target.value)}>
-          {conStock.map((p) => <option key={p.id} value={p.id}>{p.nombre} (costo {cop(p.costo)})</option>)}
-        </select>
-        <button type="button" onClick={agregar} className="boton-primario shrink-0">+ Agregar</button>
-      </div>
+      <ElegirProducto opciones={conStock.map((p) => ({ id: p.id, nombre: p.nombre, codigoBarras: p.codigoBarras, alias: p.alias, detalle: `costo ${cop(p.costo)}` }))}
+        elegir={agregar} codigoNuevo={codigoNuevo} />
       {items.length ? (
         <div className="divide-y divide-stone-200 rounded-2xl border border-stone-200">
           <div className="grid grid-cols-12 gap-2 px-3 py-2 text-[11px] font-semibold text-stone-500 uppercase"><span className="col-span-5">Producto</span><span className="col-span-2 text-center">Cantidad</span><span className="col-span-3 text-right">Costo unit.</span><span className="col-span-2" /></div>
@@ -522,7 +524,7 @@ function FormEntrada({ proveedorInicial, itemsIniciales }: { proveedorInicial: s
             </div>
           ))}
         </div>
-      ) : <p className="rounded-2xl border border-dashed border-stone-200 py-6 text-center text-sm text-stone-400">Agregue los productos que llegaron.</p>}
+      ) : <p className="rounded-2xl border border-dashed border-stone-200 py-6 text-center text-sm text-stone-400">Escanee los productos que llegaron (cada lectura suma 1) o búsquelos por nombre.</p>}
       <div className="flex items-center justify-between border-t border-stone-200 pt-2">
         <span className="text-sm font-semibold text-stone-600">Total: <strong className="text-xl text-stone-900 tabular-nums">{cop(total)}</strong></span>
         <div className="flex gap-2"><button type="button" onClick={cerrarModal} className="boton-secundario">Cancelar</button>

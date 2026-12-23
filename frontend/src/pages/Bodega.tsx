@@ -3,6 +3,7 @@ import { api } from "../api/api";
 import type { BodegaItem } from "../api/types";
 import { cantidad, normalizar, UNIDAD, uuid } from "../lib/format";
 import { useLectorCodigo } from "../lib/lector";
+import { ElegirProducto } from "../ui/ElegirProducto";
 import { useAccion, useBodega, useFichas } from "../lib/queries";
 import { useEsDueno } from "../store/sesion";
 import { abrirModal, avisar, cerrarModal } from "../store/ui";
@@ -132,8 +133,6 @@ function FormMovimiento({ modo, itemsIniciales }: { modo: Modo; itemsIniciales: 
   const disponibles = modo === "traslado" ? todos.filter((i) => i.stockBodega > 0) : todos;
   const [id] = useState(uuid); // si se reintenta, el backend no duplica el movimiento
   const [items, setItems] = useState<Item[]>(itemsIniciales);
-  const [elegido, setElegido] = useState("");
-  const [codigo, setCodigo] = useState("");
   const [nota, setNota] = useState("");
   const dato = (pid: string) => todos.find((i) => i.productoId === pid);
   const excede = (it: Item) => modo === "traslado" && (Number(it.cantidad) || 0) > (dato(it.productoId)?.stockBodega ?? 0);
@@ -149,25 +148,15 @@ function FormMovimiento({ modo, itemsIniciales }: { modo: Modo; itemsIniciales: 
       ? actual.map((x) => (x.productoId === pid ? { ...x, cantidad: String((Number(x.cantidad) || 0) + 1) } : x))
       : [...actual, { productoId: pid, cantidad: "1" }]);
   }
-  function leerCodigo() {
-    const c = codigo.trim();
-    if (!c) return;
-    const i = disponibles.find((x) => x.codigoBarras === c);
-    if (i) agregar(i.productoId);
-    else avisar(modo === "traslado" && todos.some((x) => x.codigoBarras === c) ? "Ese producto no tiene existencias en bodega" : `El código ${c} no está registrado`, "aviso");
-    setCodigo("");
+  function codigoNuevo(c: string) {
+    avisar(modo === "traslado" && todos.some((x) => x.codigoBarras === c) ? "Ese producto no tiene existencias en bodega" : `El código ${c} no está registrado. Créelo en Inventario → Nuevo producto`, "aviso");
   }
 
   return (
     <div className="space-y-4">
-      <input aria-label="Escanear código" autoFocus className="campo tabular-nums" placeholder="Escanee el código de barras (o escríbalo y Enter)" value={codigo}
-        onChange={(e) => setCodigo(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); leerCodigo(); } }} />
-      <div className="flex gap-2">
-        <select aria-label="Producto" className="campo flex-1" value={elegido} onChange={(e) => setElegido(e.target.value)}>
-          {disponibles.map((i) => <option key={i.productoId} value={i.productoId}>{i.nombre}{modo === "traslado" ? ` (bodega ${cantidad(i.stockBodega)})` : ""}</option>)}
-        </select>
-        <button type="button" onClick={() => { const pid = elegido || disponibles[0]?.productoId; if (pid) agregar(pid); }} className="boton-primario shrink-0">+ Agregar</button>
-      </div>
+      <ElegirProducto opciones={disponibles.map((i) => ({ id: i.productoId, nombre: i.nombre, codigoBarras: i.codigoBarras, alias: i.alias,
+          detalle: modo === "traslado" ? `bodega ${cantidad(i.stockBodega)}` : undefined }))}
+        elegir={agregar} codigoNuevo={codigoNuevo} />
       {items.length ? (
         <div className="divide-y divide-stone-200 rounded-2xl border border-stone-200">
           {items.map((it, i) => {
