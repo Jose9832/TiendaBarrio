@@ -4,7 +4,9 @@ import logo from "./assets/logo.jpg";
 import { TIENDA } from "./lib/tienda";
 import { fechaHora, fechaLocal, hoy, hora } from "./lib/format";
 import { useCaja } from "./lib/queries";
-import { useTema } from "./lib/tema";
+import { useLetra, useTema } from "./lib/tema";
+import { despertarServidor } from "./api/client";
+import { marcarConexion, useConexion } from "./store/conexion";
 import { useEsDueno, useSesion } from "./store/sesion";
 import { useTicket } from "./store/ticket";
 import { type Pestana, useUi } from "./store/ui";
@@ -48,6 +50,25 @@ function Tienda() {
   const [enLinea, setEnLinea] = useState(navigator.onLine);
   const visibles = PESTANAS.filter((p) => !p.soloDueno || dueno);
   const { tema, cambiar: cambiarTema } = useTema();
+  const { grande, cambiar: cambiarLetra } = useLetra();
+  const caido = useConexion((c) => c.caido);
+  const [menuMas, setMenuMas] = useState(false);
+  // En el celular caben 4 pestañas cómodas; el resto va en «Más».
+  const principales: Pestana[] = dueno ? ["inicio", "caja", "inventario", "fiado"] : ["caja", "ventas", "fiado", "clientes"];
+  const abajo = visibles.filter((p) => principales.includes(p.id));
+  const enMas = visibles.filter((p) => !principales.includes(p.id));
+
+  // Mientras el programa no responda, se le pregunta cada 4 s. Cuando vuelve, se refresca todo.
+  useEffect(() => {
+    if (!caido) return;
+    const t = setInterval(async () => {
+      try {
+        const r = await fetch(`${String(import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "")}/api/salud`, { cache: "no-store" });
+        if (r.ok) { marcarConexion(true); qc.invalidateQueries(); }
+      } catch { despertarServidor(); }
+    }, 4000);
+    return () => clearInterval(t);
+  }, [caido, qc]);
 
   useEffect(() => {
     const on = () => setEnLinea(true), off = () => setEnLinea(false);
@@ -85,12 +106,21 @@ function Tienda() {
             <span className="hidden items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium 2xl:flex">
               <span className={`size-2 rounded-full ${enLinea ? "bg-emerald-400" : "bg-red-400"}`} />{enLinea ? "En línea" : "Sin internet"}
             </span>
+            <button type="button" onClick={cambiarLetra} title={grande ? "Letra normal" : "Letra grande"} aria-label={grande ? "Letra normal" : "Letra grande"} aria-pressed={grande} className={`hidden cursor-pointer rounded-full p-1.5 hover:bg-white/20 md:block ${grande ? "bg-white text-zinc-900" : "bg-white/10 text-zinc-200"}`}>
+              <Icono nombre="letra" className="size-4" />
+            </button>
             <button type="button" onClick={cambiarTema} title={tema === "oscuro" ? "Cambiar a fondo blanco" : "Cambiar a fondo negro"} aria-label={tema === "oscuro" ? "Cambiar a fondo blanco" : "Cambiar a fondo negro"} className="cursor-pointer rounded-full bg-white/10 p-1.5 text-zinc-200 hover:bg-white/20">
               <Icono nombre={tema === "oscuro" ? "sol" : "luna"} className="size-4" />
             </button>
             <button type="button" onClick={() => { nuevaVenta(); useUi.getState().cerrar(); salir(); qc.clear(); /* que no queden datos del usuario anterior */ }} className="cursor-pointer rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-zinc-200 hover:bg-white/20">Salir</button>
           </div>
         </div>
+        {caido && (
+          <div role="alert" className="flex items-center justify-center gap-2 bg-amber-500 px-4 py-1.5 text-center text-sm font-semibold text-zinc-950">
+            <span className="size-2 animate-pulse rounded-full bg-zinc-950" />
+            Sin conexión con el programa. Reintentando… Lo que tenga en la venta no se pierde.
+          </div>
+        )}
       </header>
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6">
@@ -104,12 +134,34 @@ function Tienda() {
         {pestana === "turno" && <Turno />}
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden" style={{ gridTemplateColumns: `repeat(${visibles.length}, minmax(0, 1fr))` }}>
-        {visibles.map((p) => (
-          <button key={p.id} type="button" onClick={() => ir(p.id)} className={`flex cursor-pointer flex-col items-center gap-0.5 py-2.5 text-[11px] font-semibold ${pestana === p.id ? "text-zinc-900" : "text-stone-500"}`}>
+      {menuMas && (
+        <div className="fixed inset-0 z-40 md:hidden" onClick={() => setMenuMas(false)}>
+          <div className="absolute inset-0 bg-black/40" />
+          <div role="menu" className="absolute inset-x-0 bottom-[3.75rem] space-y-1 rounded-t-3xl border-t border-stone-200 bg-white p-3 pb-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="grid grid-cols-3 gap-2">
+              {enMas.map((p) => (
+                <button key={p.id} type="button" role="menuitem" onClick={() => { ir(p.id); setMenuMas(false); }} className={`flex cursor-pointer flex-col items-center gap-1 rounded-2xl border py-3 text-xs font-semibold ${pestana === p.id ? "border-zinc-900 bg-stone-100 text-zinc-900" : "border-stone-200 text-stone-600"}`}>
+                  <Icono nombre={p.id} />{p.texto}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <button type="button" onClick={cambiarLetra} className="boton-secundario text-sm"><Icono nombre="letra" className="size-4" /> {grande ? "Letra normal" : "Letra grande"}</button>
+              <button type="button" onClick={cambiarTema} className="boton-secundario text-sm"><Icono nombre={tema === "oscuro" ? "sol" : "luna"} className="size-4" /> {tema === "oscuro" ? "Fondo blanco" : "Fondo negro"}</button>
+            </div>
+            <p className="pt-1 text-center text-xs text-stone-500">{sesion.nombre} · {dueno ? "Dueño" : "Cajero"} · {textoCaja}</p>
+          </div>
+        </div>
+      )}
+      <nav className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden">
+        {abajo.map((p) => (
+          <button key={p.id} type="button" onClick={() => { ir(p.id); setMenuMas(false); }} className={`flex cursor-pointer flex-col items-center gap-0.5 py-2.5 text-[11px] font-semibold ${pestana === p.id && !menuMas ? "text-zinc-900" : "text-stone-500"}`}>
             <Icono nombre={p.id} />{p.texto}
           </button>
         ))}
+        <button type="button" aria-expanded={menuMas} onClick={() => setMenuMas((m) => !m)} className={`flex cursor-pointer flex-col items-center gap-0.5 py-2.5 text-[11px] font-semibold ${menuMas || enMas.some((p) => p.id === pestana) ? "text-zinc-900" : "text-stone-500"}`}>
+          <Icono nombre="mas3" />{enMas.some((p) => p.id === pestana) ? enMas.find((p) => p.id === pestana)!.texto : "Más"}
+        </button>
       </nav>
       <Modal />
       <Avisos />

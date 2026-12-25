@@ -5,6 +5,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.surta.backend.dto.response.ReporteDiaResponse;
+import org.surta.backend.dto.response.ReporteProductoResponse;
+import java.util.UUID;
 import org.surta.backend.exception.ReglaNegocioException;
 import org.surta.backend.repository.VentaRepository;
 import org.surta.backend.service.ReporteService;
@@ -29,9 +31,7 @@ public class ReporteServiceImpl implements ReporteService {
 
     @Override
     public List<ReporteDiaResponse> diario(LocalDate desde, LocalDate hasta) {
-        if (hasta.isBefore(desde)) throw new ReglaNegocioException("La fecha final es anterior a la inicial");
-        if (ChronoUnit.DAYS.between(desde, hasta) > 366) throw new ReglaNegocioException("El rango máximo es un año");
-
+        validar(desde, hasta);
         ZoneId z = ZoneId.of(zona);
         Map<LocalDate, ReporteDiaResponse> porDia = new HashMap<>();
         for (Object[] f : ventas.resumenPorDia(desde.atStartOfDay(z).toInstant(),
@@ -44,5 +44,25 @@ public class ReporteServiceImpl implements ReporteService {
         return desde.datesUntil(hasta.plusDays(1))
                 .map(d -> porDia.getOrDefault(d, new ReporteDiaResponse(d, 0, 0, 0, 0)))
                 .toList();
+    }
+
+    @Override
+    public List<ReporteProductoResponse> productos(LocalDate desde, LocalDate hasta, int limite) {
+        validar(desde, hasta);
+        if (limite < 1 || limite > 50) throw new ReglaNegocioException("El límite va de 1 a 50");
+        ZoneId z = ZoneId.of(zona);
+        return ventas.rankingProductos(desde.atStartOfDay(z).toInstant(), hasta.plusDays(1).atStartOfDay(z).toInstant(), limite)
+                .stream()
+                .map(f -> {
+                    long vendido = ((Number) f[3]).longValue();
+                    return new ReporteProductoResponse(UUID.fromString(f[0].toString()), (String) f[1],
+                            ((Number) f[2]).longValue(), vendido, vendido - ((Number) f[4]).longValue());
+                })
+                .toList();
+    }
+
+    private static void validar(LocalDate desde, LocalDate hasta) {
+        if (hasta.isBefore(desde)) throw new ReglaNegocioException("La fecha final es anterior a la inicial");
+        if (ChronoUnit.DAYS.between(desde, hasta) > 366) throw new ReglaNegocioException("El rango máximo es un año");
     }
 }

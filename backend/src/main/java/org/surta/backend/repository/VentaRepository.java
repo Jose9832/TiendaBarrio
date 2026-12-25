@@ -60,4 +60,20 @@ public interface VentaRepository extends JpaRepository<Venta, UUID> {
               and p.medio = org.surta.backend.domain.MedioPago.EFECTIVO
             """)
     long efectivoCobradoEnTurno(@Param("turnoId") UUID turnoId);
+
+    /** [producto_id, nombre, ventas, vendido, costo] de los más vendidos (en plata), solo ventas completadas. */
+    @Query(nativeQuery = true, value = """
+            select d.producto_id, p.nombre, count(distinct d.venta_id),
+                   cast(coalesce(sum(d.subtotal), 0) as bigint),
+                   cast(coalesce(sum(round(d.cantidad * d.costo_unitario)), 0) as bigint)
+            from detalle_venta d
+            join venta v on v.id = d.venta_id
+            join producto p on p.id = d.producto_id
+            where v.estado = 'COMPLETADA' and v.fecha >= :desde and v.fecha < :hasta
+            group by d.producto_id, p.nombre
+            order by 4 desc
+            limit :limite
+            """)
+    List<Object[]> rankingProductos(@Param("desde") Instant desde, @Param("hasta") Instant hasta,
+                                    @Param("limite") int limite);
 }

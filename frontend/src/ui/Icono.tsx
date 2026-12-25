@@ -8,6 +8,8 @@ const PATHS = {
   clientes: <><circle cx="12" cy="8" r="4" /><path strokeLinecap="round" strokeLinejoin="round" d="M4 21v-1a6 6 0 016-6h4a6 6 0 016 6v1" /></>,
   turno: <><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path strokeLinecap="round" d="M6 12h.01M18 12h.01" /></>,
   sol: <><circle cx="12" cy="12" r="4" /><path strokeLinecap="round" d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" /></>,
+  mas3: <><circle cx="5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="19" cy="12" r="1.5" /></>,
+  letra: <path strokeLinecap="round" strokeLinejoin="round" d="M3 19l5-14 5 14M4.8 14h6.4M15 19l3-8 3 8M15.9 16.5h4.2" />,
   luna: <path strokeLinecap="round" strokeLinejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />,
   buscar: <><circle cx="11" cy="11" r="8" /><path strokeLinecap="round" d="m21 21-4.34-4.34" /></>,
   mas: <path strokeLinecap="round" d="M12 5v14M5 12h14" />,

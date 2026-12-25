@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.surta.backend.dto.response.ReporteDiaResponse;
+import org.surta.backend.dto.response.ReporteProductoResponse;
 import org.surta.backend.service.ReporteService;
 
 import java.time.LocalDate;
@@ -27,5 +28,13 @@ public class ReporteController {
     public List<ReporteDiaResponse> diario(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
                                            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
         return reporteService.diario(desde, hasta);
+    }
+
+    /** Los productos que más se vendieron (en plata) entre desde y hasta. limite entre 1 y 50. */
+    @GetMapping("/productos")
+    public List<ReporteProductoResponse> productos(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+                                                  @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
+                                                  @RequestParam(defaultValue = "10") int limite) {
+        return reporteService.productos(desde, hasta, limite);
     }
 }

@@ -143,10 +143,10 @@ function FormMovimiento({ modo, itemsIniciales }: { modo: Modo; itemsIniciales: 
     return modo === "entrada" ? api.entradaBodega(m) : api.trasladoBodega(m);
   }, { ok: () => { cerrarModal(); avisar(modo === "entrada" ? "Entrada registrada en la bodega" : "Mercancía trasladada a la tienda"); } });
 
-  function agregar(pid: string) {
+  function agregar(pid: string, n = 1) {
     setItems((actual) => actual.some((x) => x.productoId === pid)
-      ? actual.map((x) => (x.productoId === pid ? { ...x, cantidad: String((Number(x.cantidad) || 0) + 1) } : x))
-      : [...actual, { productoId: pid, cantidad: "1" }]);
+      ? actual.map((x) => (x.productoId === pid ? { ...x, cantidad: String((Number(x.cantidad) || 0) + n) } : x))
+      : [...actual, { productoId: pid, cantidad: String(n) }]);
   }
   function codigoNuevo(c: string) {
     avisar(modo === "traslado" && todos.some((x) => x.codigoBarras === c) ? "Ese producto no tiene existencias en bodega" : `El código ${c} no está registrado. Créelo en Inventario → Nuevo producto`, "aviso");

@@ -2,7 +2,7 @@ import { http } from "./client";
 import type {
   AjusteBodegaRequest, BodegaItem, Cliente, ClienteRequest, ComprasCliente, Credenciales, EntradaRequest, EntradaResponse, FilaImportacion,
   ImportacionResponse, Inicio, LoginResponse, Medio, MovimientoBodegaRequest, MovimientoFiado, MovimientoProducto, PedidoSugerido,
-  Producto, ProductoFicha, ProductoRequest, Proveedor, ReporteDia, Respaldo,
+  Categoria, Producto, ProductoFicha, ProductoRequest, Proveedor, ReporteDia, ReporteProducto, Respaldo,
   Salida, SinMovimiento, Turno, Usuario, Venta, VentaRequest
 } from "./types";
 
@@ -76,6 +76,8 @@ export const api = {
   // Dueño
   inicio: () => http<Inicio>("GET", "/inicio"),
   reporteDiario: (desde: string, hasta: string) => http<ReporteDia[]>("GET", `/reportes/diario${q({ desde, hasta })}`),
+  reporteProductos: (desde: string, hasta: string, limite = 10) => http<ReporteProducto[]>("GET", `/reportes/productos${q({ desde, hasta, limite })}`),
+  categorias: () => http<Categoria[]>("GET", "/categorias"),
   usuarios: () => http<Usuario[]>("GET", "/usuarios"),
   crearCajero: (c: { nombre: string; username: string; password: string }) => http<Usuario>("POST", "/usuarios/cajeros", c),
   cambiarPassword: (id: string, nueva: string) => http<void>("PUT", `/usuarios/${id}/password`, { nueva }),

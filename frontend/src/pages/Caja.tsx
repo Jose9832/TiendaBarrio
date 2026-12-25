@@ -3,7 +3,8 @@ import { api } from "../api/api";
 import type { Modalidad, Producto, Turno } from "../api/types";
 import { cantidad, cop, fechaHora, fechaLocal, hoy, normalizar, redondear3, UNIDAD } from "../lib/format";
 import { useLectorCodigo } from "../lib/lector";
-import { useAccion, useCaja, useCatalogo } from "../lib/queries";
+import { useAccion, useCaja, useCatalogo, useCategorias } from "../lib/queries";
+import { leerMultiplicador } from "../lib/multiplicador";
 import { cantidadLinea, cotizar, REDONDEO, unidadesLinea } from "../lib/venta";
 import { useTicket } from "../store/ticket";
 import { abrirModal, avisar, cerrarModal, useUi } from "../store/ui";
@@ -43,7 +44,8 @@ export function AbrirCaja() {
   );
 }
 
-type Filtro = "todos" | "libra" | "favoritos";
+/** "cat:<id>" filtra por esa categoría. */
+type Filtro = "todos" | "libra" | "favoritos" | `cat:${string}`;
 
 function PantallaVenta({ turno }: { turno: Turno }) {
   const { productos, mapa, isLoading } = useCatalogo();
@@ -56,12 +58,21 @@ function PantallaVenta({ turno }: { turno: Turno }) {
   const favoritos = productos.filter((p) => p.favorito);
   const viejo = fechaLocal(turno.abiertoEn) !== hoy();
   const esDueno = useEsDueno();
+  const categorias = useCategorias().data ?? [];
+  // Solo las categorías que tienen productos a la venta, en orden alfabético.
+  const conProductos = categorias.filter((c) => productos.some((p) => p.categoriaId === c.id));
+  // «6*» + producto: entran 6 de una. Se gasta con el siguiente producto.
+  const [multi, setMulti] = useState(1);
+  const multiRef = useRef(1);
+  multiRef.current = multi;
+  const [confirmarVaciar, setConfirmarVaciar] = useState(false);
+  useEffect(() => { if (!confirmarVaciar) return; const t = setTimeout(() => setConfirmarVaciar(false), 4000); return () => clearTimeout(t); }, [confirmarVaciar]);
 
   const lista = useMemo(() => {
     const t = normalizar(buscar);
     return productos
       .filter((p) => !t || normalizar(p.nombre).includes(t) || normalizar(p.alias).includes(t) || (!!p.codigoBarras && p.codigoBarras === buscar.trim()))
-      .filter((p) => filtro === "todos" || (filtro === "libra" ? p.unidad === "LB" : p.favorito))
+      .filter((p) => filtro === "todos" || (filtro === "libra" ? p.unidad === "LB" : filtro === "favoritos" ? p.favorito : p.categoriaId === filtro.slice(4)))
       .sort((a, b) => Number(a.precioLibre) - Number(b.precioLibre) || a.nombre.localeCompare(b.nombre, "es"));
   }, [productos, buscar, filtro]);
 
@@ -70,6 +81,10 @@ function PantallaVenta({ turno }: { turno: Turno }) {
     const tecla = (e: KeyboardEvent) => {
       if (useUi.getState().modal) { if (e.key === "Escape") cerrarModal(); return; }
       if (e.key === "F1") { e.preventDefault(); buscador.current?.focus(); }
+      // Escribir «6*» sin tener el cursor en el buscador: el número va al buscador.
+      const el = e.target as HTMLElement | null;
+      const enCampo = !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT");
+      if (!enCampo && /^[0-9*]$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) buscador.current?.focus();
       if (e.key === "F2" && useTicket.getState().lineas.length) { e.preventDefault(); abrirCobro("efectivo"); }
       if (e.key === "F4" && useTicket.getState().lineas.length) { e.preventDefault(); abrirCobro("fiado"); }
     };
@@ -78,6 +93,13 @@ function PantallaVenta({ turno }: { turno: Turno }) {
   }, []);
 
   function tocar(p: Producto) {
+    const n = multiRef.current;
+    if (n !== 1) setMulti(1);
+    if (n > 1 && !p.precioLibre && p.unidad !== "LB") {
+      // Con cantidad rápida no se pregunta suelto/empaque: va como esté configurado, o suelto.
+      sumarConAviso(p, n, p.permiteMenudeo && p.ventaPorDefecto === "EMPAQUE" ? "EMPAQUE" : "UNIDAD");
+      return avisar(`+${n} ${p.nombre}`);
+    }
     if (p.precioLibre) return abrirModal({ titulo: `${p.nombre} (precio libre)`, subtitulo: "Para lo que no está en el catálogo", ancho: "max-w-md", contenido: <ModalPrecioLibre producto={p} /> });
     if (p.unidad === "LB") return abrirModal({ titulo: p.nombre, subtitulo: `${cop(p.precioVenta)} la libra · Hay ${cantidad(p.stock)} lb`, ancho: "max-w-md", contenido: <ModalLibra producto={p} /> });
     if (p.permiteMenudeo && p.ventaPorDefecto === "EMPAQUE") return sumarConAviso(p, 1, "EMPAQUE");
@@ -132,9 +154,12 @@ function PantallaVenta({ turno }: { turno: Turno }) {
           <div className="relative">
             <span className="pointer-events-none absolute top-4 left-4 text-stone-400"><Icono nombre="buscar" /></span>
             <input ref={buscador} type="search" autoComplete="off" className="campo h-14 rounded-2xl pr-14 pl-12 text-base sm:text-lg" placeholder="Buscar o escanear: arroz, pola, queso…" value={buscar}
-              onChange={(e) => setBuscar(e.target.value)}
+              onChange={(e) => {
+                const n = leerMultiplicador(e.target.value);
+                if (n) { setMulti(n); setBuscar(""); } else setBuscar(e.target.value);
+              }}
               onKeyDown={(e) => {
-                if (e.key === "Escape") setBuscar("");
+                if (e.key === "Escape") { setBuscar(""); setMulti(1); }
                 if (e.key === "Enter") {
                   const escaneado = porCodigo(buscar);
                   if (escaneado || lista.length === 1) { e.preventDefault(); setBuscar(""); tocar(escaneado ?? lista[0]); }
@@ -143,6 +168,14 @@ function PantallaVenta({ turno }: { turno: Turno }) {
               }} />
             <kbd className="tecla pointer-events-none absolute top-4 right-4 hidden text-stone-500 lg:inline">F1</kbd>
           </div>
+          {multi > 1 ? (
+            <div className="flex items-center justify-between rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+              <span><strong className="text-base tabular-nums">× {multi}</strong> · escanee o toque el producto y entran {multi} de una</span>
+              <button type="button" onClick={() => setMulti(1)} className="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold hover:bg-emerald-100">Cancelar</button>
+            </div>
+          ) : (
+            <p className="hidden text-xs text-stone-400 lg:block">Truco: escriba <kbd className="tecla">6*</kbd> y escanee para sumar 6 iguales de una.</p>
+          )}
 
           {favoritos.length > 0 && (
             <div className="rounded-2xl border border-stone-200 bg-white p-3">
@@ -159,9 +192,9 @@ function PantallaVenta({ turno }: { turno: Turno }) {
             </div>
           )}
 
-          <div className="flex gap-1.5">
-            {([["todos", "Todos"], ["libra", "Por libra"], ["favoritos", "Favoritos"]] as [Filtro, string][]).map(([id, t]) => (
-              <button key={id} type="button" onClick={() => setFiltro(id)} className={`cursor-pointer rounded-xl border px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition ${filtro === id ? "border-zinc-900 bg-zinc-900 text-white" : "border-stone-200 bg-white text-stone-600 hover:border-stone-400"}`}>{t}</button>
+          <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+            {([["todos", "Todos"], ["libra", "Por libra"], ["favoritos", "Favoritos"], ...conProductos.map((c) => [`cat:${c.id}`, c.nombre])] as [Filtro, string][]).map(([id, t]) => (
+              <button key={id} type="button" onClick={() => setFiltro(filtro === id && id !== "todos" ? "todos" : id)} className={`shrink-0 cursor-pointer rounded-xl border px-3.5 py-2 text-sm font-semibold whitespace-nowrap transition ${filtro === id ? "border-zinc-900 bg-zinc-900 text-white" : "border-stone-200 bg-white text-stone-600 hover:border-stone-400"}`}>{t}</button>
             ))}
           </div>
 
@@ -178,7 +211,12 @@ function PantallaVenta({ turno }: { turno: Turno }) {
         <aside id="venta-actual" className="flex scroll-mt-20 flex-col overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm lg:sticky lg:top-20 lg:col-span-5">
           <div className="flex items-center justify-between border-b border-stone-200 bg-stone-50 px-5 py-3.5">
             <div><h2 className="text-base font-bold text-stone-900">Venta actual</h2><p className="text-xs text-stone-500">{ticket.lineas.length} línea(s)</p></div>
-            <button type="button" disabled={!ticket.lineas.length} onClick={() => { ticket.nueva(); avisar("Venta vaciada", "aviso"); }} className="cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-40">Vaciar</button>
+            {/* Dos toques para vaciar: un clic sin querer no borra la cuenta. */}
+            <button type="button" disabled={!ticket.lineas.length}
+              onClick={() => { if (!confirmarVaciar) return setConfirmarVaciar(true); setConfirmarVaciar(false); ticket.nueva(); avisar("Venta vaciada", "aviso"); }}
+              className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold disabled:opacity-40 ${confirmarVaciar ? "bg-red-600 text-white hover:bg-red-700" : "text-red-600 hover:bg-red-50"}`}>
+              {confirmarVaciar ? "¿Seguro? Toque otra vez" : "Vaciar"}
+            </button>
           </div>
           <div className="max-h-[380px] divide-y divide-stone-100 overflow-y-auto">
             {cot.lineas.length === 0 ? (

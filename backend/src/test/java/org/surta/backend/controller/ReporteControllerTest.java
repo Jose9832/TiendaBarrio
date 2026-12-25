@@ -37,4 +37,25 @@ class ReporteControllerTest extends ApiTest {
         enviar(get("/api/reportes/diario").param("desde", "2026-12-02").param("hasta", "2026-12-01"), dueno)
                 .andExpect(status().isUnprocessableContent());
     }
+
+    @Test
+    void dueno_ve_los_productos_mas_vendidos() throws Exception {
+        enviar(get("/api/reportes/productos").param("desde", "2026-12-01").param("hasta", "2026-12-07"), dueno)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+    }
+
+    @Test
+    void ranking_con_limite_invalido_responde_422_y_cajero_403() throws Exception {
+        enviar(get("/api/reportes/productos").param("desde", "2026-12-01").param("hasta", "2026-12-07")
+                .param("limite", "0"), dueno).andExpect(status().isUnprocessableContent());
+        enviar(get("/api/reportes/productos").param("desde", "2026-12-01").param("hasta", "2026-12-07"), cajero)
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cajero_y_dueno_ven_las_categorias() throws Exception {
+        enviar(get("/api/categorias"), cajero).andExpect(status().isOk()).andExpect(jsonPath("$").isArray());
+        enviar(get("/api/categorias"), dueno).andExpect(status().isOk());
+    }
 }

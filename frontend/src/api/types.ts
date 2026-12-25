@@ -115,3 +115,8 @@ export interface BodegaItem {
 /** Entrada a bodega o traslado a tienda. */
 export interface MovimientoBodegaRequest { id: string; items: { productoId: string; cantidad: number }[]; nota: string | null }
 export interface AjusteBodegaRequest { id: string; productoId: string; stockReal: number; nota: string | null }
+
+/** GET /api/categorias */
+export interface Categoria { id: string; nombre: string }
+/** GET /api/reportes/productos: ranking por plata vendida. */
+export interface ReporteProducto { productoId: string; nombre: string; ventas: number; vendido: number; ganancia: number }

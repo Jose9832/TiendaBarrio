@@ -1,10 +1,17 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { useUi } from "../store/ui";
 import { Icono } from "./Icono";
 
 export function Modal() {
   const modal = useUi((s) => s.modal);
   const cerrar = useUi((s) => s.cerrar);
+  // Escape cierra la ventana en cualquier pestaña (si un campo no lo usó antes, p. ej. para borrar su texto).
+  useEffect(() => {
+    if (!modal) return;
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) cerrar(); };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [modal, cerrar]);
   if (!modal) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-stone-950/50 sm:items-center sm:p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) cerrar(); }}>

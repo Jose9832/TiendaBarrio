@@ -65,7 +65,10 @@ function Cobro({ inicial }: { inicial: Tab }) {
     ok: (v) => { useTicket.getState().nueva(); abrirRecibo(v); },
     onError: (e) => {
       if (e.requiereAutorizacion) { setPedirAuth(true); avisar(e.message, "error"); return true; }
-    }
+      if (e.status === 0) { avisar("Sigue sin conexión. La venta NO se perdió: sigue en pantalla. Cobre otra vez cuando vuelva (no se cobra doble).", "error"); return true; }
+    },
+    // La venta lleva su propio id: si se reenvía y ya había llegado, el backend devuelve la misma, no la duplica.
+    reintentarSinConexion: true
   });
 
   function confirmar() {
@@ -199,9 +202,14 @@ function Cobro({ inicial }: { inicial: Tab }) {
         )
       )}
 
+      {vender.isPending && vender.failureCount > 0 && (
+        <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <strong>Sin conexión con el programa.</strong> La venta no se ha perdido: se guarda sola apenas vuelva (intento {vender.failureCount + 1}). No la cobre dos veces.
+        </p>
+      )}
       <div className="flex gap-3 border-t border-stone-200 pt-3">
-        <button type="button" onClick={cerrarModal} className="boton-secundario">Cancelar</button>
-        <button type="button" disabled={!listo || vender.isPending} onClick={confirmar} className="boton-primario flex-1">{vender.isPending ? "Guardando…" : "Confirmar venta"}</button>
+        <button type="button" onClick={cerrarModal} disabled={vender.isPending && vender.failureCount > 0} className="boton-secundario">Cancelar</button>
+        <button type="button" disabled={!listo || vender.isPending} onClick={confirmar} className="boton-primario flex-1">{vender.isPending ? (vender.failureCount > 0 ? "Esperando conexión…" : "Guardando…") : "Confirmar venta"}</button>
       </div>
     </div>
   );

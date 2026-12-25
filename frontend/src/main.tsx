@@ -4,8 +4,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "./api/client";
 import App from "./App";
 import "./index.css";
-import { aplicarTema } from "./lib/tema";
+import { aplicarLetra, aplicarTema } from "./lib/tema";
 
+aplicarLetra();
 aplicarTema(); // antes de pintar: que no se vea un destello blanco al abrir en modo oscuro
 
 const queryClient = new QueryClient({

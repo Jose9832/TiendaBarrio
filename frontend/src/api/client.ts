@@ -1,4 +1,5 @@
 import { useSesion } from "../store/sesion";
+import { marcarConexion } from "../store/conexion";
 
 // En desarrollo se deja vacío: Vite reenvía /api al backend. En producción, la URL del backend.
 const BASE = String(import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
@@ -45,8 +46,10 @@ export async function http<T>(metodo: string, ruta: string, cuerpo?: unknown, op
   try {
     res = await fetch(`${BASE}/api${ruta}`, { method: metodo, headers, body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo) });
   } catch {
-    throw new ApiError(0, "No hay conexión con el servidor. Revise que el backend esté encendido");
+    marcarConexion(false);
+    throw new ApiError(0, "No hay conexión con el programa. Se reintenta solo en cuanto vuelva");
   }
+  marcarConexion(true);
 
   if (!res.ok) {
     let pd: { detail?: string; requiereAutorizacion?: boolean; errores?: Record<string, string> } = {};

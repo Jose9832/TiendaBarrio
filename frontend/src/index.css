@@ -103,4 +103,18 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; marg
   html.oscuro .tarjeta { border-color: #292524; background-color: #1c1917; }
   html.oscuro .etiqueta { color: #d6d3d1; }
   html.oscuro .tecla { border-color: rgba(255, 255, 255, 0.25); }
+  /* Fondos fuertes con letra blanca: no se invierten (si no, quedaría blanco sobre amarillo claro). */
+  html.oscuro .bg-amber-700 { background-color: #b45309; }
+  html.oscuro .bg-emerald-700, html.oscuro .hover\:bg-emerald-700:hover { background-color: #047857; }
+  html.oscuro .boton-primario.bg-emerald-600 { background-color: #059669; color: #fff; }
+  html.oscuro .boton-primario.bg-emerald-600:hover { background-color: #047857; }
+}
+
+/* ---------- Letra grande ----------
+   Todo el diseño usa rem: subir el tamaño base agranda letras, botones y espacios por igual. */
+html.letra-grande { font-size: 118%; }
+/* Con letra grande el menú de arriba no cabe con textos: quedan solo los íconos (cada uno con su título). */
+@media (max-width: 1799px) {
+  html.letra-grande header nav button span { display: none; }
+  html.letra-grande header .xl\:inline-flex { display: none; }
 }

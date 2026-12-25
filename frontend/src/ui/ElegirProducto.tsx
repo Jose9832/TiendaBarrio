@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { normalizar } from "../lib/format";
+import { leerMultiplicador } from "../lib/multiplicador";
 
 export type Opcion = { id: string; nombre: string; codigoBarras?: string | null; alias?: string | null; detalle?: string };
 
@@ -12,11 +13,13 @@ export type Opcion = { id: string; nombre: string; codigoBarras?: string | null;
  */
 export function ElegirProducto({ opciones, elegir, codigoNuevo, placeholder = "Escanee el código o escriba el nombre…" }: {
   opciones: Opcion[];
-  elegir: (id: string) => void;
+  /** cantidad: 1, o la que se escribió antes con «6*». */
+  elegir: (id: string, cantidad: number) => void;
   codigoNuevo?: (codigo: string) => void;
   placeholder?: string;
 }) {
   const [texto, setTexto] = useState("");
+  const [multi, setMulti] = useState(1);
   const campo = useRef<HTMLInputElement>(null);
   const t = normalizar(texto.trim());
 
@@ -37,7 +40,8 @@ export function ElegirProducto({ opciones, elegir, codigoNuevo, placeholder = "E
   }, []);
 
   function tomar(id: string) {
-    elegir(id);
+    elegir(id, multi);
+    setMulti(1);
     setTexto("");
     campo.current?.focus(); // listo para el siguiente
   }
@@ -58,11 +62,17 @@ export function ElegirProducto({ opciones, elegir, codigoNuevo, placeholder = "E
   return (
     <div className="relative">
       <input ref={campo} aria-label="Buscar o escanear producto" autoFocus autoComplete="off" className="campo" placeholder={placeholder}
-        value={texto} onChange={(e) => setTexto(e.target.value)}
+        value={texto} onChange={(e) => {
+          const n = leerMultiplicador(e.target.value);
+          if (n) { setMulti(n); setTexto(""); } else setTexto(e.target.value);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter") { e.preventDefault(); enter(); }
-          if (e.key === "Escape" && texto) { e.preventDefault(); e.stopPropagation(); setTexto(""); }
+          if (e.key === "Escape" && (texto || multi > 1)) { e.preventDefault(); e.stopPropagation(); setTexto(""); setMulti(1); }
         }} />
+      {multi > 1 ? (
+        <p className="mt-1 text-xs font-semibold text-emerald-700">× {multi}: el próximo producto entra con {multi} <button type="button" onClick={() => setMulti(1)} className="ml-1 cursor-pointer underline">cancelar</button></p>
+      ) : <p className="mt-1 text-[11px] text-stone-400">Escriba <strong>12*</strong> y escanee para sumar 12 de una.</p>}
       {texto.trim() && (
         <div className="absolute inset-x-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-xl border border-stone-200 bg-white shadow-lg">
           {parecidos.length === 0 ? (

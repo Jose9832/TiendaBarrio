@@ -22,3 +22,25 @@ export function useTema() {
   };
   return { tema, cambiar };
 }
+
+/** Letra grande: para quien ve de lejos la pantalla del mostrador. También se recuerda en este navegador. */
+const CLAVE_LETRA = "pos-letra";
+
+export function letraGuardada(): boolean {
+  try { return localStorage.getItem(CLAVE_LETRA) === "grande"; } catch { return false; }
+}
+
+export function aplicarLetra(grande: boolean = letraGuardada()) {
+  document.documentElement.classList.toggle("letra-grande", grande);
+}
+
+export function useLetra() {
+  const [grande, setGrande] = useState(letraGuardada);
+  const cambiar = () => {
+    const nuevo = !grande;
+    try { localStorage.setItem(CLAVE_LETRA, nuevo ? "grande" : "normal"); } catch { /* dura hasta recargar */ }
+    aplicarLetra(nuevo);
+    setGrande(nuevo);
+  };
+  return { grande, cambiar };
+}

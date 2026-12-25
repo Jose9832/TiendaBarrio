@@ -6,6 +6,7 @@ import { bytes, cop, diaHumano, fechaHora, hora } from "../lib/format";
 import { useAccion, useUsuarios } from "../lib/queries";
 import { abrirModal, avisar, cerrarModal, type Pestana, useUi } from "../store/ui";
 import { Cargando, Kpi } from "../ui/Comunes";
+import { PrimerosPasos, ProductosTop, SemanaVentas } from "./InicioExtras";
 
 const DESTINO: Record<TipoPendiente, Pestana> = { CAJA_CERRADA: "turno", CAJA_SIN_CERRAR: "turno", FIADO_ATRASADO: "fiado", SE_ESTA_ACABANDO: "inventario" };
 const COLOR: Record<TipoPendiente, string> = {
@@ -32,11 +33,13 @@ export default function Inicio() {
         <p className="text-sm text-stone-500">{diaHumano(fecha)} · Resumen del día</p>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi oscuro titulo="Vendido hoy" valor={cop(hoy.vendido)} detalle={<>{hoy.ventas} venta(s){ayer.vendido > 0 && <> · <span className={dif >= 0 ? "text-emerald-400" : "text-red-300"}>{dif >= 0 ? "▲" : "▼"} {cop(Math.abs(dif))}</span> vs ayer</>}</>} />
+        <Kpi oscuro titulo="Vendido hoy" valor={cop(hoy.vendido)} detalle={<>{hoy.ventas} venta(s){ayer.vendido > 0 && <> · <span className={dif >= 0 ? "text-emerald-400" : "text-red-400"}>{dif >= 0 ? "▲" : "▼"} {cop(Math.abs(dif))}</span> vs ayer</>}</>} />
         <Kpi titulo="Ganancia de hoy" valor={cop(hoy.ganancia)} detalle={`Vendido − costo de lo vendido · ayer ${cop(ayer.ganancia)}`} color={hoy.ganancia < 0 ? "text-red-600" : undefined} />
         <Kpi titulo="Efectivo en caja" valor={caja ? cop(caja.efectivoEsperado) : "—"} detalle={caja ? `Abierta ${hora(caja.abiertoEn)} · base ${cop(caja.base)}` : "Caja cerrada"} />
         <Kpi titulo="Fiado en la calle" valor={cop(cartera)} detalle={`${deudores.length} vecino(s) deben`} color="text-amber-800" />
       </div>
+
+      <PrimerosPasos ventasHoy={hoy.ventas} respaldos={respaldos.length} />
 
       <div className="tarjeta space-y-3 p-5">
         <h2 className="text-lg font-bold text-stone-900">Para atender</h2>
@@ -52,7 +55,12 @@ export default function Inicio() {
       </div>
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-        <div className="tarjeta space-y-3 p-5">
+        <SemanaVentas />
+        <ProductosTop />
+      </div>
+
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <div id="equipo" className="tarjeta scroll-mt-24 space-y-3 p-5">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold text-stone-900">Equipo</h2>
             <button type="button" onClick={() => abrirModal({ titulo: "Nuevo cajero", subtitulo: "Podrá vender, cobrar, registrar fiados y abonos, y manejar la caja", ancho: "max-w-md", contenido: <NuevoCajero /> })} className="boton-secundario min-h-10 text-sm">Nuevo cajero</button>
@@ -67,7 +75,7 @@ export default function Inicio() {
             ))}
           </div>
         </div>
-        <div className="tarjeta space-y-3 p-5">
+        <div id="respaldos" className="tarjeta scroll-mt-24 space-y-3 p-5">
           <div className="flex items-center justify-between gap-2">
             <div><h2 className="text-lg font-bold text-stone-900">Respaldos</h2>
               <p className="text-xs text-stone-500">Automático todos los días a las 10 p. m.</p></div>
