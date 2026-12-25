@@ -54,17 +54,34 @@ if (-not $jar) { throw 'No se encontró el .jar en backend\target' }
 
 # ------------------------------------------------------------------ 3. Java y PostgreSQL para Windows
 Write-Host '3/5 Java 21 y PostgreSQL para Windows...' -ForegroundColor Cyan
-$jre = (Invoke-RestMethod 'https://api.adoptium.net/v3/assets/latest/21/hotspot?os=windows&architecture=x64&image_type=jre&vendor=eclipse')[0].binary.package
-$jreZip = Join-Path $cache $jre.name
-Bajar $jre.link $jreZip $jre.checksum.ToLower()
+# Si la consulta en internet falla (sin red, o el sitio responde 403), se usa lo que ya está en cache
+# (se verificó con su checksum cuando se bajó).
+function EnCache($patron, $mensaje) {
+    $f = Get-ChildItem $cache -Filter $patron | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $f) { throw $mensaje }
+    Write-Host "  (sin conexión con el sitio: uso el de cache) $($f.Name)" -ForegroundColor Yellow
+    return $f.FullName
+}
+try {
+    $jre = (Invoke-RestMethod 'https://api.adoptium.net/v3/assets/latest/21/hotspot?os=windows&architecture=x64&image_type=jre&vendor=eclipse')[0].binary.package
+    $jreZip = Join-Path $cache $jre.name
+    Bajar $jre.link $jreZip $jre.checksum.ToLower()
+} catch {
+    $jreZip = EnCache 'OpenJDK21U-jre_x64_windows_*.zip' "No se pudo bajar Java 21 y no hay uno en cache: $($_.Exception.Message)"
+}
 
 $pgNombre = "postgresql-$PostgresVersion-windows-x64-binaries.zip"
 $pgUrl = "https://get.enterprisedb.com/postgresql/$pgNombre"
 $pgZip = Join-Path $cache $pgNombre
-$r = Invoke-WebRequest "$pgUrl.sha256" -UseBasicParsing
-$txt = if ($r.Content -is [byte[]]) { [Text.Encoding]::ASCII.GetString($r.Content) } else { [string]$r.Content }
-$pgSha = ($txt.Trim() -split '\s+')[0].ToLower()
-Bajar $pgUrl $pgZip $pgSha
+try {
+    $r = Invoke-WebRequest "$pgUrl.sha256" -UseBasicParsing
+    $txt = if ($r.Content -is [byte[]]) { [Text.Encoding]::ASCII.GetString($r.Content) } else { [string]$r.Content }
+    $pgSha = ($txt.Trim() -split '\s+')[0].ToLower()
+    Bajar $pgUrl $pgZip $pgSha
+} catch {
+    if (Test-Path $pgZip) { Write-Host "  (sin conexión con el sitio: uso el de cache) $pgNombre" -ForegroundColor Yellow }
+    else { $pgZip = EnCache 'postgresql-*-windows-x64-binaries.zip' "No se pudo bajar PostgreSQL y no hay uno en cache: $($_.Exception.Message)" }
+}
 
 # ------------------------------------------------------------------ 4. Carpeta del paquete
 Write-Host '4/5 Armando el paquete...' -ForegroundColor Cyan
